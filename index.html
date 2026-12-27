@@ -226,6 +226,7 @@
   <!-- ÉCRAN DU MATÉRIEL : quoi acheter pour un chantier de peinture -->
   <main id="vue-materiel" class="vue" hidden>
     <div class="entete"><h1>Matériel de peinture</h1></div>
+    <a class="bouton" href="#achats">Mes achats et prix payés</a>
     <p class="aide">Pour peindre des murs et des plafonds intérieurs. Indiquez les surfaces et la qualité voulue : la liste se calcule toute seule.</p>
     <form id="formulaire-materiel" class="carte" novalidate>
       <h2>Le chantier</h2>
@@ -296,6 +297,48 @@
     </section>
   </main>
 
+  <!-- ÉCRAN DES ACHATS : il s'ouvre depuis Matériel ou depuis un devis accepté -->
+  <main id="vue-achats" class="vue" hidden>
+    <div class="entete"><h1>Achats</h1><a href="#materiel">Matériel</a></div>
+    <label>Chantier<select id="achat-chantier"></select></label>
+    <form id="formulaire-achat" class="carte" novalidate>
+      <h2 id="titre-achat">Noter un achat</h2>
+      <label>Article <small>avec la marque, pour bien comparer</small><input type="text" id="achat-article" list="articles-connus" autocomplete="off"></label>
+      <div class="trois">
+        <label>Quantité<input type="number" id="achat-quantite" min="0" step="any" inputmode="decimal"></label>
+        <label>Unité
+          <select id="achat-unite">
+            <option>litre</option><option>kg</option><option>pièce</option><option>m²</option><option>mètre</option>
+          </select>
+        </label>
+        <label>Prix total <small>€ HT</small><input type="number" id="achat-prix" min="0" step="any" inputmode="decimal"></label>
+      </div>
+      <p class="aide">Pour un pot de 10 L à 60 € : quantité 10, unité litre, prix 60. Prenez toujours le prix HT du ticket.</p>
+      <p id="achat-conseil" class="avis bon" role="status"></p>
+      <div class="deux">
+        <label>Magasin<input type="text" id="achat-magasin" list="magasins-connus" autocomplete="off"></label>
+        <label>Date<input type="date" id="achat-date"></label>
+      </div>
+      <button type="submit" class="principal">Enregistrer</button>
+      <button type="button" id="annuler-achat" class="discret" hidden>Annuler la modification</button>
+      <p id="message-achat" class="avis" role="status"></p>
+    </form>
+    <section class="carte recap">
+      <h2>Bilan</h2>
+      <div id="bilan-achats"></div>
+      <p id="aide-bilan" class="aide">Le reste doit encore payer la main-d'œuvre, les déplacements et les charges.</p>
+      <p id="achats-vide" class="aide">Aucun achat noté ici.</p>
+    </section>
+    <div id="liste-achats"></div>
+    <section class="carte">
+      <h2>Prix payés, par magasin</h2>
+      <p class="aide">Vos derniers prix HT, tous chantiers réunis. Les prix ont pu changer depuis. Touchez un magasin pour le chercher dans Maps.</p>
+      <label>Rechercher un article<input type="search" id="comparer-recherche"></label>
+      <p id="comparer-vide" class="aide" role="status"></p>
+      <div id="comparer-liste"></div>
+    </section>
+  </main>
+
   <!-- ÉCRAN 3 : le catalogue de prix -->
   <main id="vue-catalogue" class="vue" hidden>
     <div class="entete"><h1>Mes prix</h1></div>
@@ -341,7 +384,7 @@
     </section>
     <section class="carte">
       <h2>Sauvegarde</h2>
-      <p class="aide">Mettez vos devis, vos prix et votre entreprise dans un fichier, pour les retrouver si vous perdez ou changez de téléphone. Il contient les coordonnées de vos clients : gardez-le en lieu sûr.</p>
+      <p class="aide">Mettez vos devis, vos prix, vos achats et votre entreprise dans un fichier, pour les retrouver si vous perdez ou changez de téléphone. Il contient les coordonnées de vos clients : gardez-le en lieu sûr.</p>
       <p id="date-sauvegarde"></p>
       <div class="deux">
         <button type="button" id="sauvegarder" class="principal">Sauvegarder</button>
@@ -397,6 +440,8 @@
 
   <!-- Les prestations du catalogue, proposées pendant la frappe -->
   <datalist id="suggestions"></datalist>
+  <datalist id="articles-connus"></datalist>
+  <datalist id="magasins-connus"></datalist>
 
   <!-- Modèle d'un prix du catalogue -->
   <template id="modele-tarif">
@@ -440,6 +485,7 @@
         <button type="button" class="relance-faite">J'ai envoyé la relance</button>
       </details>
       <a class="devis-signature bouton" href="#"></a>
+      <a class="devis-achats bouton" href="#"></a>
       <a class="devis-rapport bouton" href="#"></a>
       <button type="button" class="devis-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer de la liste</button>
     </article>
@@ -490,6 +536,7 @@
   <script src="signature.js"></script>
   <script src="rapport.js"></script>
   <script src="materiel.js"></script>
+  <script src="achats.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

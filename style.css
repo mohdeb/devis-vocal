@@ -179,6 +179,13 @@ fieldset:disabled { opacity: 1; }
 #mat-liste { display: grid; gap: 6px; }
 #mat-piece[open] > *:not(summary) { margin-top: 12px; }
 
+/* ---------- ACHATS ---------- */
+#liste-achats, #comparer-liste { display: grid; gap: 12px; }
+.achat .entete:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 0; }
+.achat .tarif-tva { width: 100%; }
+#liste-achats:empty { display: none; }
+.lignes-signees .moins-cher strong, .lignes-signees .moins-cher small { color: var(--vert); }
+
 /* ---------- GRANDS ÉCRANS ---------- */
 @media (min-width: 800px) {
   body { padding-bottom: 0; }

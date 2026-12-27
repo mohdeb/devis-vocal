@@ -34,7 +34,7 @@
 </head>
 <body>
   <h1>Nouveau devis</h1>
-  <p id="alerte-relances" hidden><a href="#suivi"></a></p>
+  <p><a id="lien-suivi" href="#suivi">📋 Mes devis et relances</a></p>
 
   <details id="entreprise">
     <summary>Mon entreprise (à remplir une seule fois)</summary>
@@ -42,7 +42,8 @@
     <p><label>Nom de l'entreprise<br><input type="text" id="ent-nom"></label></p>
     <p><label>Adresse<br><textarea id="ent-adresse" rows="2"></textarea></label></p>
     <p><label>SIRET (14 chiffres)<br><input type="text" id="ent-siret" inputmode="numeric"></label></p>
-    <p><label>Téléphone et e-mail<br><input type="text" id="ent-contact"></label></p>
+    <p><label>Téléphone<br><input type="tel" id="ent-telephone"></label></p>
+    <p><label>E-mail<br><input type="email" id="ent-email"></label></p>
     <p><label>Assurance décennale (assureur, numéro de contrat, zone couverte)<br><textarea id="ent-assurance" rows="2"></textarea></label></p>
     <p><label>Mentions en bas du devis (paiement, déplacement, taux horaire…)<br><textarea id="ent-mentions" rows="4">Devis gratuit.</textarea></label></p>
   </details>
@@ -61,8 +62,7 @@
 
   <h2>Travaux</h2>
   <p>« Parler avec l'assistant » : il te pose les questions une par une, tu réponds à voix haute.</p>
-  <p>« Dicter en une phrase » : dis par exemple « 20 mètres carrés de carrelage à 45 euros, TVA 10 ».</p>
-  <p><small>Pour comprendre ta voix, le navigateur peut l'envoyer à son fournisseur (Google pour Chrome). Évite de dicter des informations privées.</small></p>
+  <p><small>Pour comprendre ta voix, le navigateur peut l'envoyer à son fournisseur (Google pour Chrome). Évite de dire des informations privées.</small></p>
   <!-- Les lignes du devis s'ajoutent ici -->
   <div id="lignes"></div>
   <p><button type="button" id="ajouter-ligne">+ Ajouter une ligne</button></p>
@@ -71,8 +71,7 @@
   <template id="modele-ligne">
     <fieldset class="ligne">
       <legend>Ligne</legend>
-      <p><button type="button" class="converser">🗣️ Parler avec l'assistant</button>
-        <button type="button" class="dicter">🎤 Dicter en une phrase</button></p>
+      <p><button type="button" class="converser">🗣️ Parler avec l'assistant</button></p>
       <p class="message" role="status"></p>
       <p><label>Description<br><input type="text" class="description"></label></p>
       <p><label>Quantité<br><input type="number" class="quantite" min="0" step="any"></label></p>
@@ -97,7 +96,7 @@
     <button type="button" id="nouveau-devis">Nouveau devis</button></p>
   <p id="message-pdf" role="status"></p>
 
-  <h2 id="suivi">Mes devis</h2>
+  <h2 id="suivi">Mes devis et relances</h2>
   <p><small>Chaque devis est ajouté ici quand tu crées son PDF. La liste reste dans ce navigateur, sur cet appareil : garde aussi tes PDF.</small></p>
   <div id="liste-devis"></div>
 
@@ -213,7 +212,6 @@
     const NOMBRE = "(?<![\\p{L}\\d.,])(" + CHIFFRES + "|" + MOTS + "(?:\\s+virgule\\s+" + MOTS + ")?)";
     const UNITE = "(m²|m2|m³|m3|mètres? carrés?|mètres? cubes?|mètres? linéaires?|mètres?|ml|m|heures?|h|jours?|kg|kilos?|litres?)(?![\\p{L}\\d])";
     const EURO = "(?:€|euros?(?!\\p{L}))";
-    const POURCENT = "(?:%|pour\\s?cents?(?!\\p{L}))";
 
     function motif(texte) {
       return new RegExp(texte, "iu");
@@ -245,93 +243,15 @@
       return decimales ? Number(total + "." + lireNombre(decimales)) : total;
     }
 
-    // Découpe une phrase : « 20 m² de carrelage à 45 euros TVA 10 »
-    // Chaque information trouvée est retirée ; ce qui reste devient la description
-    function analyser(phrase) {
-      const resultat = {};
-      let reste = phrase.replace(/\s+/g, " ").replace(/(\d) virgule (\d)/gi, "$1,$2").trim();
-
-      function extraire(texteMotif) {
-        const trouve = reste.match(motif(texteMotif));
-        if (trouve) reste = reste.replace(trouve[0], " ").replace(/\s+/g, " ").trim();
-        return trouve;
-      }
-
-      // 1. La TVA
-      if (extraire("(?:sans|pas de|hors)\\s+(?:la\\s+)?TVA(?!\\p{L})")) {
-        resultat.tva = 0;
-      } else {
-        const tva = extraire(NOMBRE + "\\s*" + POURCENT + "\\s*(?:de\\s+)?TVA(?!\\p{L})")
-          || extraire("(?<!\\p{L})TVA\\s*(?:à|a|de)?\\s*" + NOMBRE + "\\s*" + POURCENT + "?");
-        if (tva) resultat.tva = lireNombre(tva[1]);
-      }
-
-      // 2. Le prix, avec les centimes éventuels (« 45 euros 50 »)
-      resultat.ttc = Boolean(extraire("(?<!\\p{L})(?:TTC|toutes taxes(?: comprises)?)(?!\\p{L})"));
-      extraire("(?<!\\p{L})(?:HT|hors taxes?)(?!\\p{L})");
-      const avant = "(?:(?<!\\p{L})(?:au prix de|prix unitaire(?: de)?|prix(?: de)?|à|a|pour)\\s+)?";
-      const apres = "(?:\\s*(?:l'unité|(?:la |par )?pièce|chacune?|(?:le |la |du |de l'|l'|par |/ ?)" + UNITE + "))?";
-      // « 35 € 50 mètres carrés » : ici, 50 est une quantité et pas des centimes
-      const centimes = "(?:\\s*(?:et\\s+)?(\\d{1,2})(?:\\s*centimes?(?!\\p{L})|(?=\\s*(?:$|[,;]|le |la |du |de l|l'|par |/|pièce|chac))))?";
-      const prix = extraire(avant + NOMBRE + "\\s*" + EURO + "" + centimes + apres)
-        || extraire("(?<!\\p{L})à\\s+" + NOMBRE + "$");
-      if (prix) {
-        resultat.prix = lireNombre(prix[1]);
-        if (prix[2] && Number.isInteger(resultat.prix)) {
-          resultat.prix = Number(resultat.prix + "." + prix[2].padStart(2, "0"));
-        }
-      }
-
-      // 3. La quantité, avec son unité si elle est dite
-      const quantite = extraire(NOMBRE + "\\s*" + UNITE) || extraire("^" + NOMBRE);
-      if (quantite) resultat.quantite = lireNombre(quantite[1]);
-
-      // 4. La description : le reste, sans les petits mots aux extrémités
-      reste = reste.replace(/^[\s,.;:]+|[\s,.;:]+$/g, "")
-        .replace(/^(?:de |du |des |d'|d’)/i, "")
-        .replace(/[\s,.;:]+(?:à|avec|et|plus|de|pour)$/i, "");
-      if (reste) {
-        resultat.description = reste[0].toUpperCase() + reste.slice(1);
-        if (quantite && quantite[2]) resultat.description += " (" + quantite[2] + ")";
-      }
-      return resultat;
-    }
-
-    // Remplit la ligne et indique ce qu'il reste à compléter
-    function remplir(ligne, phrase) {
-      const infos = analyser(phrase);
-      const manque = [];
-
-      if (infos.description) ligne.querySelector(".description").value = infos.description;
-      else manque.push("la description");
-
-      if (infos.quantite !== undefined) ligne.querySelector(".quantite").value = infos.quantite;
-      else manque.push("la quantité");
-
-      // Un prix TTC n'est pas recopié : la case attend un prix HT
-      if (infos.prix !== undefined && !infos.ttc) ligne.querySelector(".prix").value = infos.prix;
-      else manque.push(infos.ttc ? "le prix HT (tu as dit TTC)" : "le prix");
-
-      if (infos.tva !== undefined) {
-        const choix = [...ligne.querySelector(".tva").options].find((option) => Number(option.value) === infos.tva);
-        if (choix) choix.selected = true;
-        else manque.push("la TVA (taux " + infos.tva + " % non proposé)");
-      }
-
-      calculer();
-      ligne.querySelector(".message").textContent = "J'ai entendu : « " + phrase + " ». "
-        + (manque.length ? "À compléter : " + manque.join(", ") + "." : "Vérifie les cases et la TVA.");
-    }
-
     // L'outil de reconnaissance vocale du navigateur (absent de certains navigateurs)
     const Reconnaissance = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let session = null; // la dictée ou la conversation en cours, s'il y en a une
+    let session = null; // la conversation en cours, s'il y en a une
 
     const ERREURS = {
       "not-allowed": "Le micro est bloqué. Autorise-le dans les réglages du site, puis réessaie.",
-      "service-not-allowed": "La dictée est bloquée sur cet appareil ou ce navigateur.",
+      "service-not-allowed": "L'écoute est bloquée sur cet appareil ou ce navigateur.",
       "audio-capture": "Aucun micro trouvé.",
-      "network": "La dictée a besoin d'Internet. Vérifie ta connexion."
+      "network": "L'assistant a besoin d'Internet. Vérifie ta connexion."
     };
 
     // Écoute une phrase. Le navigateur propose parfois plusieurs versions de ce qu'il a entendu
@@ -375,7 +295,7 @@
       });
     }
 
-    // Démarre une dictée ou une conversation ; un nouvel appui l'arrête
+    // Démarre une conversation ; un nouvel appui l'arrête
     async function lancer(ligne, bouton, travail) {
       const message = ligne.querySelector(".message");
       if (!Reconnaissance) {
@@ -402,19 +322,20 @@
       }
     }
 
-    // Mode rapide : tout en une phrase
-    async function dicter(ligne, message) {
-      message.textContent = "J'écoute…";
-      const { phrases, erreur } = await ecouter();
-      if (phrases.length) remplir(ligne, phrases[0]);
-      else message.textContent = erreur || "Je n'ai rien compris. Réessaie.";
-    }
-
     // Cherche un nombre dans une réponse courte : « à 25 € », « 2 et demi »
     function nombreDans(phrase) {
       const texte = phrase.replace(/(\d) virgule (\d)/gi, "$1,$2").replace(/(\d) et demie?/gi, "$1,5");
       const trouve = texte.match(motif(NOMBRE));
       return trouve ? lireNombre(trouve[1]) : undefined;
+    }
+
+    // Lit un prix hors taxes, avec les centimes éventuels : « 45 euros 50 ».
+    // Un prix TTC est refusé : la case attend un prix HT
+    function prixDans(phrase) {
+      if (/TTC|toutes taxes/i.test(phrase)) return undefined;
+      const prix = nombreDans(phrase);
+      const centimes = phrase.match(motif(NOMBRE + "\\s*" + EURO + "\\s*(?:et\\s+)?(\\d{1,2})(?![\\d.,])"));
+      return centimes && Number.isInteger(prix) ? Number(prix + "." + centimes[2].padStart(2, "0")) : prix;
     }
 
     // Les questions de l'assistant, dans l'ordre.
@@ -446,9 +367,8 @@
         question: "Quel est le prix unitaire hors taxes ?",
         aide: "Dis un prix hors taxes, par exemple : 25 euros.",
         noter(ligne, phrase) {
-          const infos = analyser("à " + phrase.replace(/^\s*(?:à|a)\s+/i, ""));
-          const prix = infos.prix === undefined ? nombreDans(phrase) : infos.prix;
-          if (infos.ttc || prix === undefined) return false;
+          const prix = prixDans(phrase);
+          if (!prix) return false;
           ligne.querySelector(".prix").value = prix;
           return true;
         }
@@ -467,7 +387,7 @@
       }
     ];
 
-    // Mode conversation : l'assistant pose une question, écoute, remplit, puis passe à la suivante
+    // La conversation : l'assistant pose une question, écoute, remplit, puis passe à la suivante
     async function converser(ligne, message) {
       for (const { question, aide, noter } of QUESTIONS) {
         let compris = false;
@@ -509,7 +429,6 @@
       const bouton = evenement.target;
       const ligne = bouton.closest(".ligne");
       if (bouton.matches(".converser")) lancer(ligne, bouton, converser);
-      if (bouton.matches(".dicter")) lancer(ligne, bouton, dicter);
     });
 
     // ---------- PDF ----------
@@ -525,6 +444,14 @@
     }
     function ecrireMemoire(cle, valeur) {
       try { localStorage.setItem(cle, valeur); } catch (erreur) { /* rien à faire */ }
+    }
+
+    // Avant, le téléphone et l'e-mail étaient dans une seule case : on les sépare une fois
+    const ancienContact = lireMemoire("ent-contact");
+    if (ancienContact && lireMemoire("ent-telephone") === null && lireMemoire("ent-email") === null) {
+      const email = (ancienContact.match(/[^\s,;/]+@[^\s,;/]+/) || [""])[0];
+      ecrireMemoire("ent-email", email);
+      ecrireMemoire("ent-telephone", ancienContact.replace(email, "").replace(/^[\s,;/-]+|[\s,;/-]+$/g, ""));
     }
 
     // Retrouve les informations de l'entreprise, puis les garde à chaque changement
@@ -605,7 +532,8 @@
       const assurance = texteDe("ent-assurance");
 
       ecrire("pdf-ent-nom", texteDe("ent-nom"));
-      ecrire("pdf-ent-infos", [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"), texteDe("ent-contact")]
+      ecrire("pdf-ent-infos", [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"),
+        texteDe("ent-telephone") && "Tél. : " + texteDe("ent-telephone"), texteDe("ent-email") && "E-mail : " + texteDe("ent-email")]
         .filter(Boolean).join("\n"));
       ecrire("pdf-titre", "Devis n° " + texteDe("numero"));
       ecrire("pdf-dates", "Date : " + j + "/" + m + "/" + a + " – Valable " + texteDe("validite") + " jours");
@@ -652,7 +580,7 @@
       }
       const enregistre = enregistrerDevis();
       message.textContent = "Dans la fenêtre d'impression, choisis « Enregistrer au format PDF ». "
-        + (enregistre ? "Le devis est ajouté à « Mes devis »." : "Attention : le navigateur n'a pas pu l'ajouter à « Mes devis ».");
+        + (enregistre ? "Le devis est ajouté à « Mes devis et relances »." : "Attention : le navigateur n'a pas pu l'ajouter à « Mes devis et relances ».");
       // Refaire le PDF d'un ancien devis ne doit pas faire reculer la numérotation
       if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
       // Le titre de la page sert de nom au fichier PDF
@@ -735,7 +663,7 @@
         + (estExpire(devis)
           ? "Sa durée de validité est dépassée, mais je peux vous l'actualiser si votre projet est toujours d'actualité.\n\n"
           : "Avez-vous pu en prendre connaissance ? Je reste disponible pour répondre à vos questions.\n\n")
-        + "Cordialement,\n" + [texteDe("ent-nom"), texteDe("ent-contact")].filter(Boolean).join("\n");
+        + "Cordialement,\n" + [texteDe("ent-nom"), texteDe("ent-telephone"), texteDe("ent-email")].filter(Boolean).join("\n");
     }
 
     // Met un numéro français au format international : 06 12… devient 33612…
@@ -793,12 +721,11 @@
       const liste = lireDevis().sort((a, b) => aRelancer(b) - aRelancer(a)
         || b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
       listeDevis.replaceChildren(...liste.map(creerCarte));
-      if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant.";
+      if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant. Remplis un devis et appuie sur « Créer le PDF » : il apparaîtra ici, avec « Relancer le client ».";
 
       const nombre = liste.filter(aRelancer).length;
-      const alerte = document.getElementById("alerte-relances");
-      alerte.hidden = nombre === 0;
-      alerte.firstElementChild.textContent = "🔔 " + nombre + " devis à relancer";
+      document.getElementById("lien-suivi").textContent = "📋 Mes devis et relances"
+        + (nombre ? " – 🔔 " + nombre + " à relancer" : "");
     }
 
     // Recharge la page : formulaire vide et numéro suivant

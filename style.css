@@ -143,6 +143,19 @@ button:hover, .bouton:hover, summary:hover { background: var(--bleu-pale); }
 .garder-prix { justify-self: start; color: var(--bleu); text-align: left; }
 .garder-prix:hover, .tarif-modifier:hover { color: var(--bleu); text-decoration: underline; }
 
+/* ---------- RAPPORT DE CHANTIER ---------- */
+fieldset { display: grid; gap: 20px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.dictee, .signataire { display: grid; gap: 10px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.photos:empty { display: none; }
+.photo { min-width: 0; }
+.photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.photo input { margin-top: 6px; }
+.choix-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.signataire canvas { width: 100%; aspect-ratio: 5 / 2; border: 1px dashed #7b8799; border-radius: 8px; background: #fff; touch-action: none; }
+:disabled { opacity: 0.65; cursor: default; }
+fieldset:disabled { opacity: 1; }
+
 /* ---------- GRANDS ÉCRANS ---------- */
 @media (min-width: 800px) {
   body { padding-bottom: 0; }
@@ -161,28 +174,37 @@ button:hover, .bouton:hover, summary:hover { background: var(--bleu-pale); }
 
 /* ---------- DEVIS PDF ---------- */
 /* Caché à l'écran ; à l'impression, c'est l'inverse : on ne voit que lui */
-#devis-pdf { display: none; }
+.pdf { display: none; }
 @page { size: A4; margin: 15mm; }
 @media print {
   body { padding: 0; background: #fff; color: #1f2937; font: 10.5pt/1.4 Arial, sans-serif; }
-  body > *:not(#devis-pdf) { display: none !important; }
-  #devis-pdf { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  #devis-pdf .texte { white-space: pre-line; overflow-wrap: anywhere; }
-  #devis-pdf .pdf-tete { display: flex; justify-content: space-between; gap: 10mm; padding-bottom: 6mm; border-bottom: 2pt solid #14213d; }
-  #devis-pdf .pdf-tete > div { min-width: 0; }
-  #devis-pdf #pdf-ent-nom { font-size: 15pt; font-weight: 700; color: #14213d; }
-  #devis-pdf .pdf-droite { flex: none; max-width: 75mm; text-align: right; }
-  #devis-pdf h1 { font-size: 17pt; overflow-wrap: anywhere; }
-  #devis-pdf h2 { margin-bottom: 1mm; color: #5b6677; font-size: 9.5pt; }
-  #devis-pdf .colonnes { display: flex; gap: 6mm; margin: 7mm 0; }
-  #devis-pdf .colonnes > div { flex: 1; min-width: 0; padding: 4mm; border-radius: 2mm; background: #f4f6fa; }
-  #devis-pdf table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  #devis-pdf th { background: #14213d; color: #fff; font-size: 9.5pt; text-align: left; }
-  #devis-pdf td { border-bottom: 0.5pt solid #d5dbe5; overflow-wrap: anywhere; }
-  #devis-pdf th, #devis-pdf td { padding: 2.4mm 2mm; vertical-align: top; }
-  #devis-pdf .nombre { text-align: right; white-space: nowrap; overflow-wrap: normal; }
-  #devis-pdf tr, #devis-pdf .bloc { break-inside: avoid; }
-  #devis-pdf .totaux { width: 80mm; margin: 6mm 0 8mm auto; }
-  #devis-pdf .ttc td { border: 0; background: #14213d; color: #fff; font-size: 12.5pt; font-weight: 700; }
-  #devis-pdf .signature { min-height: 30mm; margin-top: 7mm; padding: 4mm; border: 0.75pt solid #5b6677; border-radius: 2mm; }
+  body > *:not(.pdf) { display: none !important; }
+  body[data-ecran="rapport"] #rapport-pdf, body:not([data-ecran="rapport"]) #devis-pdf { display: block; }
+  .pdf { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pdf .texte { white-space: pre-line; overflow-wrap: anywhere; }
+  .pdf .pdf-tete { display: flex; justify-content: space-between; gap: 10mm; padding-bottom: 6mm; border-bottom: 2pt solid #14213d; }
+  .pdf .pdf-tete > div { min-width: 0; }
+  .pdf .pdf-nom { font-size: 15pt; font-weight: 700; color: #14213d; }
+  .pdf .pdf-droite { flex: none; max-width: 75mm; text-align: right; }
+  .pdf h1 { font-size: 17pt; overflow-wrap: anywhere; }
+  .pdf h2 { margin-bottom: 1mm; color: #5b6677; font-size: 9.5pt; }
+  .pdf .colonnes { display: flex; gap: 6mm; margin: 7mm 0; }
+  .pdf .colonnes > div { flex: 1; min-width: 0; padding: 4mm; border-radius: 2mm; background: #f4f6fa; }
+  .pdf table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .pdf th { background: #14213d; color: #fff; font-size: 9.5pt; text-align: left; }
+  .pdf td { border-bottom: 0.5pt solid #d5dbe5; overflow-wrap: anywhere; }
+  .pdf th, .pdf td { padding: 2.4mm 2mm; vertical-align: top; }
+  .pdf .nombre { text-align: right; white-space: nowrap; overflow-wrap: normal; }
+  .pdf tr, .pdf .bloc { break-inside: avoid; }
+  .pdf .totaux { width: 80mm; margin: 6mm 0 8mm auto; }
+  .pdf .ttc td { border: 0; background: #14213d; color: #fff; font-size: 12.5pt; font-weight: 700; }
+  .pdf .signature { min-height: 30mm; margin-top: 7mm; padding: 4mm; border: 0.75pt solid #5b6677; border-radius: 2mm; }
+  .pdf .partie { margin-bottom: 6mm; }
+  .pdf h2 { break-after: avoid; }
+  .pdf .pdf-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-top: 2mm; }
+  .pdf figure { margin: 0; break-inside: avoid; }
+  .pdf figure img { display: block; max-width: 100%; max-height: 75mm; }
+  .pdf figcaption { font-size: 9.5pt; overflow-wrap: anywhere; }
+  .pdf .signatures > .signature { min-height: 42mm; margin: 0; background: none; }
+  .pdf .signature img { display: block; height: 24mm; max-width: 100%; object-fit: contain; object-position: left; }
 }

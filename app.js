@@ -683,13 +683,19 @@ function lireLignes() {
   }).filter((ligne) => ligne.description || ligne.quantite || ligne.prix);
 }
 
-// Liste ce qui manque avant de créer le PDF
-function verifier() {
+// Liste ce qui manque dans les informations de l'entreprise
+function manqueEntreprise() {
   const manque = [];
   if (!texteDe("ent-nom")) manque.push("le nom de l'entreprise");
   if (!texteDe("ent-adresse")) manque.push("l'adresse de l'entreprise");
   if (!/^\d{14}$/.test(texteDe("ent-siret").replace(/\s/g, ""))) manque.push("le SIRET (14 chiffres)");
   if (manque.length) manque[manque.length - 1] += " (à compléter dans l'écran Entreprise)";
+  return manque;
+}
+
+// Liste ce qui manque avant de créer le PDF
+function verifier() {
+  const manque = manqueEntreprise();
   if (!texteDe("numero")) manque.push("le numéro du devis");
   if (!texteDe("date")) manque.push("la date");
   if (!(Number(texteDe("validite")) > 0)) manque.push("la durée de validité");
@@ -715,6 +721,12 @@ function ajouterRangee(tableau, cases) {
   return rangee;
 }
 
+function infosEntreprise() {
+  return [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"),
+    texteDe("ent-telephone") && "Tél. : " + texteDe("ent-telephone"), texteDe("ent-email") && "E-mail : " + texteDe("ent-email")]
+    .filter(Boolean).join("\n");
+}
+
 // Recopie le formulaire dans le devis imprimable
 function remplirPdf() {
   const ecrire = (id, texte) => { document.getElementById(id).textContent = texte; };
@@ -722,9 +734,7 @@ function remplirPdf() {
   const assurance = texteDe("ent-assurance");
 
   ecrire("pdf-ent-nom", texteDe("ent-nom"));
-  ecrire("pdf-ent-infos", [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"),
-    texteDe("ent-telephone") && "Tél. : " + texteDe("ent-telephone"), texteDe("ent-email") && "E-mail : " + texteDe("ent-email")]
-    .filter(Boolean).join("\n"));
+  ecrire("pdf-ent-infos", infosEntreprise());
   ecrire("pdf-titre", "Devis n° " + texteDe("numero"));
   ecrire("pdf-dates", "Date : " + j + "/" + m + "/" + a + "\nValable " + texteDe("validite") + " jours");
   ecrire("pdf-client", texteDe("client") + "\n" + texteDe("client-adresse"));
@@ -752,8 +762,11 @@ function remplirPdf() {
   ajouterRangee(totaux, ["Total TTC", enEuros(arrondir(totalHt + totalTva))]).className = "ttc";
 }
 
-// Remplit aussi le devis si on imprime avec le menu du navigateur ou Ctrl+P
-window.addEventListener("beforeprint", remplirPdf);
+// Remplit aussi le document si on imprime avec le menu du navigateur ou Ctrl+P
+window.addEventListener("beforeprint", function () {
+  if (document.body.dataset.ecran === "rapport") remplirRapportPdf();
+  else remplirPdf();
+});
 
 document.getElementById("creer-pdf").addEventListener("click", function () {
   const message = document.getElementById("message-pdf");
@@ -817,6 +830,7 @@ function enregistrerDevis() {
     client: texteDe("client"),
     email: texteDe("client-email"),
     telephone: texteDe("client-telephone"),
+    lieu: texteDe("chantier") || texteDe("client-adresse"),
     travaux: travaux.map((ligne) => ligne.description).join(", "),
     ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0))
   };
@@ -918,8 +932,15 @@ function creerCarte(devis) {
     modifierDevis(devis.numero, (d) => { d.relances.push(dateDuJour()); });
   });
 
+  // Le rapport se fait quand le devis est accepté
+  const lienRapport = trouver("devis-rapport");
+  lienRapport.hidden = devis.etat !== "accepte";
+  lienRapport.href = "#rapport=" + encodeURIComponent(devis.numero);
+  lienRapport.textContent = devis.rapport ? "Ouvrir le rapport de chantier" : "Faire le rapport de fin de chantier";
+
   trouver("devis-supprimer").addEventListener("click", function () {
-    if (!confirm("Supprimer le devis " + devis.numero + " de la liste ? C'est définitif.")) return;
+    if (!confirm("Supprimer le devis " + devis.numero + (devis.rapport ? " et son rapport" : "") + " de la liste ? C'est définitif.")) return;
+    if (devis.rapport) supprimerRapport(devis.numero).catch(() => { /* rien à supprimer */ });
     ecrireMemoire("devis", JSON.stringify(lireDevis().filter((d) => d.numero !== devis.numero)));
     afficherDevis();
   });
@@ -971,7 +992,7 @@ document.getElementById("nouveau-devis").addEventListener("click", function () {
 
 const JOURS_AVANT_SAUVEGARDE = 30;
 
-// Ce qu'on met dans le fichier : l'entreprise, la numérotation, les devis et le catalogue
+// Ce qu'on met dans le fichier, en plus des rapports : l'entreprise, la numérotation, les devis et le catalogue
 function clesASauver() {
   const zones = [...entreprise.querySelectorAll("input, textarea")].map((zone) => zone.id);
   return [...zones, "dernier-numero", "devis", "catalogue"];
@@ -986,15 +1007,25 @@ function afficherSauvegarde() {
     || Boolean(date && joursEntre(date, dateDuJour()) < JOURS_AVANT_SAUVEGARDE);
 }
 
-document.getElementById("sauvegarder").addEventListener("click", function () {
+document.getElementById("sauvegarder").addEventListener("click", async function () {
+  let rapports;
+  try {
+    await enregistrerRapport();
+    rapports = await lireRapports();
+  } catch (erreur) {
+    messageSauvegarde("Les rapports de chantier n'ont pas pu être lus. La sauvegarde n'est pas faite.", false);
+    return;
+  }
   const donnees = {};
   for (const cle of clesASauver()) {
     const valeur = lireMemoire(cle);
     if (valeur !== null) donnees[cle] = valeur;
   }
-  const contenu = JSON.stringify({ application: "devis-vocal", version: 1, date: dateDuJour(), donnees }, null, 2);
+  // Le fichier est assemblé morceau par morceau, car les photos prennent de la place
+  const debut = JSON.stringify({ application: "devis-vocal", version: 2, date: dateDuJour(), donnees }).slice(0, -1);
+  const morceaux = rapports.flatMap((r, index) => [index ? "," : "", JSON.stringify(r)]);
   const lien = document.createElement("a");
-  lien.href = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
+  lien.href = URL.createObjectURL(new Blob([debut, ',"rapports":[', ...morceaux, "]}"], { type: "application/json" }));
   lien.download = "devis-vocal-sauvegarde-" + dateDuJour() + ".json";
   lien.click();
   setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
@@ -1013,18 +1044,24 @@ function messageSauvegarde(texte, bon) {
 // Vérifie qu'un fichier est bien une sauvegarde complète. Renvoie null sinon
 function lireSauvegarde(texte) {
   try {
-    const { application, date, donnees } = JSON.parse(texte);
+    // Les premières sauvegardes n'avaient pas de rapports
+    const { application, date, donnees, rapports = [] } = JSON.parse(texte);
     const devis = JSON.parse(donnees.devis || "[]");
     const catalogue = JSON.parse(donnees.catalogue || "[]");
     const estTexte = (valeur) => typeof valeur === "string";
+    const estImage = (valeur) => estTexte(valeur) && /^data:image\/(jpeg|png);base64,/.test(valeur);
     const estDate = (valeur) => estTexte(valeur) && /^\d{4}-\d{2}-\d{2}$/.test(valeur);
     const valable = application === "devis-vocal" && estDate(date)
       && Object.values(donnees).every(estTexte)
       && devis.every((d) => estTexte(d.numero) && estTexte(d.client) && estDate(d.date) && Number.isFinite(d.ttc)
         && ["attente", "accepte", "refuse"].includes(d.etat) && d.relances.every(estDate))
       && catalogue.every((t) => estTexte(t.nom) && (t.unite === "" || UNITES.includes(t.unite))
-        && Number.isFinite(t.prix) && Number.isFinite(t.taux));
-    return valable ? { date, donnees, devis, catalogue } : null;
+        && Number.isFinite(t.prix) && Number.isFinite(t.taux))
+      && rapports.every((r) => [r.numero, r.client, r.date, r.lieu, r.travaux, r.remarques, r.nomArtisan, r.nomClient].every(estTexte)
+        && ["sans", "avec"].includes(r.resultat)
+        && r.photos.every((photo) => estImage(photo.image) && estTexte(photo.legende) && ["avant", "apres"].includes(photo.moment))
+        && [r.signatures.artisan, r.signatures.client].every((s) => s === null || (estImage(s.image) && estTexte(s.date))));
+    return valable ? { date, donnees, devis, catalogue, rapports } : null;
   } catch (erreur) {
     return null;
   }
@@ -1061,12 +1098,25 @@ fichierSauvegarde.addEventListener("change", async function () {
     messageSauvegarde("Ce fichier n'est pas une sauvegarde de Devis Vocal. Rien n'a été changé.", false);
     return;
   }
+  let anciens;
+  try {
+    anciens = await lireRapports();
+  } catch (erreur) {
+    messageSauvegarde("Ce navigateur ne peut pas enregistrer de rapports. Rien n'a été changé.", false);
+    return;
+  }
+  const compter = (devis, prix, rapports) => devis.length + " devis, " + prix.length + " prix et " + rapports.length + " rapport(s).";
   const accord = confirm("Restaurer la sauvegarde du " + dateFrancaise(sauvegarde.date) + " ?\n\n"
-    + "Elle contient : " + sauvegarde.devis.length + " devis et " + sauvegarde.catalogue.length + " prix.\n"
-    + "Elle remplacera tout ce qui est sur cet appareil : " + lireDevis().length + " devis et "
-    + lireListe("catalogue").length + " prix.");
+    + "Elle contient : " + compter(sauvegarde.devis, sauvegarde.catalogue, sauvegarde.rapports) + "\n"
+    + "Elle remplacera tout ce qui est sur cet appareil : " + compter(lireDevis(), lireListe("catalogue"), anciens));
   if (!accord) return;
-  if (remplacerDonnees(sauvegarde.donnees)) location.reload();
+  let reussi = false;
+  try {
+    await remplacerRapports(sauvegarde.rapports);
+    reussi = remplacerDonnees(sauvegarde.donnees);
+    if (!reussi) await remplacerRapports(anciens);
+  } catch (erreur) { /* la base remet elle-même les anciens rapports */ }
+  if (reussi) location.reload();
   else messageSauvegarde("La restauration n'a pas marché. Vos données actuelles sont gardées.", false);
 });
 
@@ -1074,15 +1124,19 @@ fichierSauvegarde.addEventListener("change", async function () {
 
 // Le menu change la fin de l'adresse (#devis, #suivi, #catalogue, #entreprise) : on affiche l'écran demandé
 function afficherEcran() {
-  const demande = location.hash.slice(1);
-  const ecran = ["devis", "suivi", "catalogue", "entreprise"].includes(demande) ? demande : "devis";
+  const demande = location.hash.slice(1).split("=")[0];
+  const ecran = ["devis", "suivi", "catalogue", "entreprise", "rapport"].includes(demande) ? demande : "devis";
+  const menu = ecran === "rapport" ? "suivi" : ecran; // le rapport fait partie de « Mes devis »
+  document.body.dataset.ecran = ecran; // choisit aussi le document à imprimer
   if (session) arreterConversation();
   for (const vue of document.querySelectorAll(".vue")) vue.hidden = vue.id !== "vue-" + ecran;
   for (const lien of document.querySelectorAll(".menu a")) {
-    if (lien.hash === "#" + ecran) lien.setAttribute("aria-current", "page");
+    if (lien.hash === "#" + menu) lien.setAttribute("aria-current", "page");
     else lien.removeAttribute("aria-current");
   }
   scrollTo(0, 0);
+  enregistrerRapport();
+  if (ecran === "rapport") ouvrirRapport(numeroDuRapport());
 }
 window.addEventListener("hashchange", afficherEcran);
 afficherEcran();

@@ -16,6 +16,7 @@
   <svg hidden>
     <symbol id="i-devis" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
     <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
     <symbol id="i-prix" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-7 7zM7.5 8.5h.01"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-7h6v7"/></symbol>
     <symbol id="i-micro" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
@@ -105,6 +106,78 @@
     <p id="nombre-devis" class="aide" role="status"></p>
     <div id="liste-devis"></div>
     <p class="aide">Cette liste reste sur cet appareil. Conservez aussi vos PDF.</p>
+  </main>
+
+  <!-- ÉCRAN DU RAPPORT : il s'ouvre depuis un devis accepté -->
+  <main id="vue-rapport" class="vue" hidden>
+    <div class="entete"><h1>Rapport de fin de chantier</h1><a href="#suivi">Retour</a></div>
+    <p id="rapport-devis"></p>
+    <p id="rapport-verrou" class="avis bon" hidden>Ce rapport est signé. Pour le modifier, effacez d'abord les signatures.</p>
+    <fieldset id="rapport-contenu">
+      <section class="carte">
+        <h2>Travaux</h2>
+        <label>Date de fin des travaux<input type="date" data-champ="date"></label>
+        <label>Adresse des travaux<textarea data-champ="lieu" rows="2"></textarea></label>
+        <div class="dictee">
+          <label>Travaux réalisés<textarea data-champ="travaux" rows="4"></textarea></label>
+          <button type="button" class="dicter converser"><svg><use href="#i-micro"/></svg><span>Dicter</span></button>
+          <p class="message" role="status"></p>
+        </div>
+      </section>
+      <section class="carte">
+        <h2>Photos avant les travaux</h2>
+        <div class="photos" data-moment="avant"></div>
+        <div class="choix-photos">
+          <button type="button" data-ouvre="prendre-avant"><svg><use href="#i-photo"/></svg>Prendre</button>
+          <button type="button" data-ouvre="choisir-avant">Choisir</button>
+        </div>
+        <input type="file" id="prendre-avant" data-moment="avant" accept="image/*" capture="environment" hidden>
+        <input type="file" id="choisir-avant" data-moment="avant" accept="image/*" multiple hidden>
+      </section>
+      <section class="carte">
+        <h2>Photos après les travaux</h2>
+        <div class="photos" data-moment="apres"></div>
+        <div class="choix-photos">
+          <button type="button" data-ouvre="prendre-apres"><svg><use href="#i-photo"/></svg>Prendre</button>
+          <button type="button" data-ouvre="choisir-apres">Choisir</button>
+        </div>
+        <input type="file" id="prendre-apres" data-moment="apres" accept="image/*" capture="environment" hidden>
+        <input type="file" id="choisir-apres" data-moment="apres" accept="image/*" multiple hidden>
+      </section>
+      <section class="carte">
+        <h2>Avis du client</h2>
+        <label>Le client accepte les travaux
+          <select data-champ="resultat">
+            <option value="sans">Sans réserve : tout est terminé</option>
+            <option value="avec">Avec réserves : il reste des points à finir</option>
+          </select>
+        </label>
+        <div class="dictee">
+          <label>Remarques ou réserves<textarea data-champ="remarques" rows="3"></textarea></label>
+          <button type="button" class="dicter converser"><svg><use href="#i-micro"/></svg><span>Dicter</span></button>
+          <p class="message" role="status"></p>
+        </div>
+      </section>
+    </fieldset>
+    <section id="rapport-signatures" class="carte">
+      <h2>Signatures</h2>
+      <p class="aide">Relisez le rapport avec le client avant de signer. Après une signature, il ne peut plus être modifié.</p>
+      <div class="deux">
+        <div class="signataire" data-qui="artisan">
+          <label>L'artisan<input type="text" data-champ="nomArtisan" autocomplete="off"></label>
+          <canvas width="900" height="360" role="img" aria-label="Cadre de signature"></canvas>
+          <div class="entete"><span class="aide"></span><button type="button" class="discret" hidden>Effacer</button></div>
+        </div>
+        <div class="signataire" data-qui="client">
+          <label>Le client<input type="text" data-champ="nomClient" autocomplete="off"></label>
+          <canvas width="900" height="360" role="img" aria-label="Cadre de signature"></canvas>
+          <div class="entete"><span class="aide"></span><button type="button" class="discret" hidden>Effacer</button></div>
+        </div>
+      </div>
+    </section>
+    <p id="message-rapport" class="avis" role="status"></p>
+    <button type="button" id="creer-rapport" class="principal">Créer le PDF du rapport</button>
+    <p class="aide">Le rapport s'enregistre tout seul sur cet appareil.</p>
   </main>
 
   <!-- ÉCRAN 3 : le catalogue de prix -->
@@ -197,6 +270,15 @@
     </article>
   </template>
 
+  <!-- Modèle d'une photo du rapport -->
+  <template id="modele-photo">
+    <div class="photo">
+      <img alt="Photo du chantier">
+      <input type="text" aria-label="Légende de la photo" placeholder="Légende">
+      <button type="button" class="discret"><svg><use href="#i-corbeille"/></svg>Supprimer</button>
+    </div>
+  </template>
+
   <!-- Les prestations du catalogue, proposées pendant la frappe -->
   <datalist id="suggestions"></datalist>
 
@@ -241,14 +323,15 @@
         </div>
         <button type="button" class="relance-faite">J'ai envoyé la relance</button>
       </details>
+      <a class="devis-rapport bouton" href="#"></a>
       <button type="button" class="devis-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer de la liste</button>
     </article>
   </template>
 
   <!-- Le devis imprimable : le JavaScript le remplit au moment de créer le PDF -->
-  <section id="devis-pdf">
+  <section id="devis-pdf" class="pdf">
     <div class="pdf-tete">
-      <div><p class="texte" id="pdf-ent-nom"></p><p class="texte" id="pdf-ent-infos"></p></div>
+      <div><p class="texte pdf-nom" id="pdf-ent-nom"></p><p class="texte" id="pdf-ent-infos"></p></div>
       <div class="pdf-droite"><h1 id="pdf-titre"></h1><p class="texte" id="pdf-dates"></p></div>
     </div>
     <div class="colonnes">
@@ -264,6 +347,30 @@
     <div class="signature bloc">Date et signature du client, précédées de la mention « Bon pour accord » :</div>
   </section>
 
+  <!-- Le rapport imprimable -->
+  <section id="rapport-pdf" class="pdf">
+    <div class="pdf-tete">
+      <div><p class="texte pdf-nom" id="rap-ent-nom"></p><p class="texte" id="rap-ent-infos"></p></div>
+      <div class="pdf-droite"><h1>Rapport de fin de chantier</h1><p class="texte" id="rap-dates"></p></div>
+    </div>
+    <div class="colonnes">
+      <div><h2>Client</h2><p class="texte" id="rap-client"></p></div>
+      <div><h2>Lieu des travaux</h2><p class="texte" id="rap-lieu"></p></div>
+    </div>
+    <div class="partie"><h2>Travaux réalisés</h2><p class="texte" id="rap-travaux"></p></div>
+    <div class="partie" id="rap-bloc-avant"><h2>Avant les travaux</h2><div class="pdf-photos" id="rap-avant"></div></div>
+    <div class="partie" id="rap-bloc-apres"><h2>Après les travaux</h2><div class="pdf-photos" id="rap-apres"></div></div>
+    <div class="partie"><h2>Remarques et réserves</h2><p class="texte" id="rap-remarques"></p></div>
+    <div class="bloc">
+      <p id="rap-resultat"></p>
+      <div class="colonnes signatures">
+      <div class="signature bloc"><h2>L'artisan</h2><p id="rap-nom-artisan"></p><img id="rap-image-artisan" alt=""><p id="rap-date-artisan"></p></div>
+      <div class="signature bloc"><h2>Le client</h2><p id="rap-nom-client"></p><img id="rap-image-client" alt=""><p id="rap-date-client"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <script src="rapport.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

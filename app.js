@@ -359,7 +359,9 @@ const QUESTIONS = [
       const texte = phrase.trim().replace(/[.,;:]+$/, "");
       if (!texte) return false;
       ligne.querySelector(".description").value = texte[0].toUpperCase() + texte.slice(1);
-      remplirDepuisCatalogue(ligne);
+      // Une prestation proposée par le métier n'a pas de prix, mais on connaît son nom exact et son unité
+      const prestation = !remplirDepuisCatalogue(ligne) && trouverPrestation(texte);
+      if (prestation) ligne.querySelector(".description").value = libelleTarif(prestation);
       return true;
     }
   },
@@ -591,7 +593,9 @@ function afficherCatalogue() {
   const liste = lireListe("catalogue").sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
   document.getElementById("liste-tarifs").replaceChildren(...liste.map(creerTarif));
   document.getElementById("catalogue-vide").hidden = liste.length > 0;
-  document.getElementById("suggestions").replaceChildren(...liste.map((tarif) => new Option("", libelleTarif(tarif))));
+  document.getElementById("suggestions").replaceChildren(
+    ...[...liste, ...prestationsProposees()].map((tarif) => new Option("", libelleTarif(tarif))));
+  afficherPrestations();
   calculer();
 }
 
@@ -661,10 +665,14 @@ function dateDuJour() {
   return [jour.getFullYear(), jour.getMonth() + 1, jour.getDate()]
     .map((nombre) => String(nombre).padStart(2, "0")).join("-");
 }
-const annee = new Date().getFullYear();
-const dernier = (lireMemoire("dernier-numero") || "").match(/^(\d{4})-(\d+)$/);
-const suivant = dernier && Number(dernier[1]) === annee ? Number(dernier[2]) + 1 : 1;
-document.getElementById("numero").value = annee + "-" + String(suivant).padStart(3, "0");
+function numeroSuivant() {
+  const annee = new Date().getFullYear();
+  const dernier = (lireMemoire("dernier-numero") || "").match(/^(\d{4})-(\d+)$/);
+  const suivant = dernier && Number(dernier[1]) === annee ? Number(dernier[2]) + 1 : 1;
+  return annee + "-" + String(suivant).padStart(3, "0");
+}
+let devisModifie = null; // le numéro du devis enregistré qu'on est en train de modifier
+document.getElementById("numero").value = numeroSuivant();
 document.getElementById("date").value = dateDuJour();
 
 // Lit les lignes, sans celles qui sont entièrement vides
@@ -820,7 +828,7 @@ function garderDevis() {
   }
   // Un même numéro ne doit pas servir pour deux clients
   const existant = lireDevis().find((d) => d.numero === texteDe("numero"));
-  if (existant && existant.client !== texteDe("client")) {
+  if (existant && existant.client !== texteDe("client") && existant.numero !== devisModifie) {
     message.textContent = "Le numéro " + existant.numero + " est déjà pris par le devis de " + existant.client + ". Changez le numéro.";
     message.scrollIntoView({ block: "center" });
     return null;
@@ -835,6 +843,15 @@ function garderDevis() {
   if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
   return enregistre;
 }
+
+document.getElementById("enregistrer-devis").addEventListener("click", function () {
+  const enregistre = garderDevis();
+  if (enregistre === null) return;
+  const message = document.getElementById("message-pdf");
+  message.classList.toggle("bon", enregistre);
+  message.textContent = enregistre ? "Le devis n° " + texteDe("numero") + " est enregistré. Si le client a déjà reçu un PDF, envoyez-lui le nouveau."
+    : "Le navigateur n'a pas pu enregistrer ce devis.";
+});
 
 document.getElementById("faire-signer").addEventListener("click", function () {
   const enregistre = garderDevis();
@@ -905,7 +922,7 @@ function enregistrerDevis() {
 // Prévient si le devis du formulaire n'est pas dans la liste, ou s'il a changé depuis son PDF
 function signalerDevisEnCours() {
   const ttc = arrondir(lireLignes().reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0));
-  const enregistre = lireDevis().find((d) => d.numero === texteDe("numero") && d.client === texteDe("client"));
+  const enregistre = lireDevis().find((d) => d.numero === texteDe("numero") && (d.client === texteDe("client") || d.numero === devisModifie));
   let texte = "";
   if (ttc && !enregistre) {
     texte = "Le devis en cours (n° " + texteDe("numero") + ", " + enEuros(ttc)
@@ -1017,6 +1034,12 @@ function creerCarte(devis) {
   lienRapport.href = "#rapport=" + encodeURIComponent(devis.numero);
   lienRapport.textContent = devis.rapport ? "Ouvrir le rapport de chantier" : "Faire le rapport de fin de chantier";
 
+  // Un devis signé ne change plus, mais on peut toujours en faire une copie
+  trouver("devis-modifier").hidden = !devis.contenu || Boolean(devis.signature);
+  trouver("devis-modifier").addEventListener("click", () => chargerDevis(devis, false));
+  trouver("devis-copier").hidden = !devis.contenu;
+  trouver("devis-copier").addEventListener("click", () => chargerDevis(devis, true));
+
   trouver("devis-supprimer").addEventListener("click", function () {
     if (!confirm("Supprimer le devis " + devis.numero + (devis.signature ? " signé" : "") + (devis.rapport ? " et son rapport" : "") + " de la liste ? C'est définitif.")) return;
     if (devis.rapport) supprimerRapport(devis.numero).catch(() => { /* rien à supprimer */ });
@@ -1062,6 +1085,50 @@ function afficherDevis() {
   pastille.setAttribute("aria-label", nombre + " à relancer");
 }
 
+// Le formulaire contient-il un travail qui n'est pas dans « Mes devis » ?
+function formulaireNonEnregistre() {
+  const contenu = lireContenu();
+  return Boolean(contenu.client || contenu.lignes.length)
+    && !lireDevis().some((d) => JSON.stringify(d.contenu) === JSON.stringify(contenu));
+}
+
+// Remplit le formulaire avec un devis enregistré, pour le modifier ou pour en faire un nouveau
+function chargerDevis({ contenu, email, telephone }, copie) {
+  if (formulaireNonEnregistre()
+    && !confirm("L'écran Devis contient un devis qui n'est pas enregistré. Le remplacer ?")) return;
+  devisModifie = copie ? null : contenu.numero;
+  const valeurs = {
+    client: contenu.client,
+    "client-adresse": contenu.adresse,
+    "client-telephone": telephone,
+    "client-email": email,
+    chantier: contenu.chantier === contenu.adresse ? "" : contenu.chantier,
+    numero: copie ? numeroSuivant() : contenu.numero,
+    date: copie ? dateDuJour() : contenu.date,
+    validite: contenu.validite
+  };
+  for (const [id, valeur] of Object.entries(valeurs)) document.getElementById(id).value = valeur;
+  // Les devis d'avant la rétractation n'ont pas ce choix : on coche, par prudence
+  document.getElementById("retractation").checked = contenu.retractation === undefined || Boolean(contenu.retractation);
+
+  lignes.replaceChildren();
+  for (const { description, quantite, prix, taux } of contenu.lignes) {
+    const ligne = ajouterLigne();
+    ligne.querySelector(".description").value = description;
+    ligne.querySelector(".quantite").value = quantite;
+    ligne.querySelector(".prix").value = prix;
+    ligne.querySelector(".tva").value = taux;
+  }
+  document.getElementById("titre-devis").textContent = copie ? "Nouveau devis" : "Modification";
+  document.getElementById("enregistrer-devis").hidden = copie;
+  const message = document.getElementById("message-chargement");
+  message.textContent = copie ? "Copie du devis n° " + contenu.numero + ". Vérifiez le client, les prix et la date."
+    : "Vous modifiez le devis n° " + contenu.numero + " du " + dateFrancaise(contenu.date) + ". Changez la date si vous le renvoyez au client.";
+  document.getElementById("message-pdf").textContent = "";
+  calculer();
+  location.hash = "#devis";
+}
+
 // Recharge la page : formulaire vide et numéro suivant
 document.getElementById("nouveau-devis").addEventListener("click", function () {
   if (confirm("Commencer un nouveau devis ? Le formulaire sera vidé.")) location.reload();
@@ -1074,7 +1141,7 @@ const JOURS_AVANT_SAUVEGARDE = 30;
 // Ce qu'on met dans le fichier, en plus des rapports : l'entreprise, la numérotation, les devis, le catalogue, les achats et le stock
 function clesASauver() {
   const zones = [...entreprise.querySelectorAll("input, textarea")].map((zone) => zone.id);
-  return [...zones, "dernier-numero", "devis", "catalogue", "achats", "stock"];
+  return [...zones, "dernier-numero", "devis", "catalogue", "achats", "stock", "metiers", "metier-autre"];
 }
 
 // Affiche la date de la dernière sauvegarde, et la rappelle si elle est trop ancienne
@@ -1231,7 +1298,10 @@ function afficherEcran() {
   if (ecran === "signature") ouvrirSignature(numeroDemande("signature"));
   if (ecran === "achats") ouvrirAchats(numeroDemande("achats"));
   if (ecran === "stock") ouvrirStock();
-  if (ecran === "materiel") afficherMateriel(); // le stock a pu changer
+  if (ecran === "materiel") { // le stock a pu changer
+    afficherMateriel();
+    afficherBesoins();
+  }
 }
 window.addEventListener("hashchange", afficherEcran);
 afficherEcran();
@@ -1266,4 +1336,5 @@ ajouterLigne();
 afficherCatalogue();
 afficherDevis();
 demarrerMateriel();
+demarrerMetiers();
 afficherStock();

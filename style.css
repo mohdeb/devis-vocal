@@ -128,6 +128,8 @@ button:hover, .bouton:hover, summary:hover { background: var(--bleu-pale); }
 .devis-etat { font-weight: 600; }
 .devis[data-etat="accepte"] .devis-etat { border-color: var(--vert); color: var(--vert); }
 .devis[data-etat="refuse"] .devis-etat { border-color: var(--rouge); color: var(--rouge); }
+.devis-actions { display: flex; gap: 10px; }
+.devis-actions button { flex: 1; }
 .devis-supprimer { justify-self: start; }
 .devis-relance summary { display: flex; list-style: none; }
 .devis-relance summary::-webkit-details-marker { display: none; }
@@ -181,6 +183,25 @@ fieldset:disabled { opacity: 1; }
 .articles .case:has(:checked) > span { opacity: 0.55; text-decoration: line-through; }
 #mat-liste { display: grid; gap: 6px; }
 #mat-piece[open] > *:not(summary) { margin-top: 12px; }
+
+
+/* ---------- MÉTIERS ---------- */
+#liste-metiers { display: grid; gap: 20px; }
+#choix-metiers[open] > *:not(summary) { margin-top: 16px; }
+.famille { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 16px; }
+.famille legend { padding: 0; color: var(--nuit); font-weight: 700; }
+#listes-metiers, #liste-prestations { display: grid; gap: 12px; }
+#mat-peinture { display: grid; gap: 20px; }
+#listes-metiers details[open] > *:not(summary), #liste-prestations details[open] > ul { margin-top: 12px; }
+.besoins { display: grid; margin: 0; padding: 0; list-style: none; }
+.besoin { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px 0; }
+.besoin + .besoin, .prestation + .prestation { border-top: 1px solid var(--bord); }
+.besoin .case { flex: 1 1 180px; min-width: 0; font-weight: 400; }
+.besoin small { display: block; }
+.besoin input[type="text"] { flex: 0 1 130px; min-width: 0; }
+.prestation { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prestation span { min-width: 0; overflow-wrap: anywhere; }
+.prestation button { flex: none; }
 
 /* ---------- ACHATS ---------- */
 #ticket, #formulaire-ticket { gap: 14px; }

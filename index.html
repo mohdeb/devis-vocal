@@ -42,9 +42,10 @@
   <!-- ÉCRAN 1 : le devis en cours -->
   <main id="vue-devis" class="vue">
     <div class="entete">
-      <h1>Nouveau devis</h1>
+      <h1 id="titre-devis">Nouveau devis</h1>
       <button type="button" id="nouveau-devis" class="discret">Effacer et recommencer</button>
     </div>
+    <p id="message-chargement" class="avis bon" role="status"></p>
     <p id="rappel-entreprise" class="avis" hidden>Avant votre premier devis, <a href="#entreprise">renseignez votre entreprise</a>.</p>
 
     <section class="carte">
@@ -82,6 +83,7 @@
       <p>Total HT<span id="total-ht">0,00 €</span></p>
       <p>TVA<span id="total-tva">0,00 €</span></p>
     </section>
+    <button type="button" id="enregistrer-devis" hidden>Enregistrer les modifications</button>
     <button type="button" id="faire-signer"><svg><use href="#i-signer"/></svg>Faire signer le client</button>
     <p id="message-pdf" class="avis" role="status"></p>
 
@@ -234,11 +236,23 @@
 
   <!-- ÉCRAN DU MATÉRIEL : quoi acheter pour un chantier de peinture -->
   <main id="vue-materiel" class="vue" hidden>
-    <div class="entete"><h1>Matériel de peinture</h1></div>
+    <div class="entete"><h1>Matériel</h1></div>
     <div class="deux">
       <a class="bouton" href="#achats">Mes achats et prix payés</a>
       <a class="bouton" href="#stock" id="lien-stock">Mon stock</a>
     </div>
+    <p id="mat-sans-metier" class="avis">Vous n'êtes pas peintre ? <a href="#entreprise">Choisissez vos métiers</a> pour avoir vos listes.</p>
+    <section id="mat-metiers" class="carte" hidden>
+      <h2>Liste par métier</h2>
+      <p class="aide">Cochez ce qu'il faut acheter ou emporter pour ce chantier. Ces listes sont des aide-mémoire : à vous de vérifier et de compléter.</p>
+      <div id="listes-metiers"></div>
+      <label>Autres articles <small>un par ligne</small><textarea id="besoins-autres" rows="3"></textarea></label>
+      <button type="button" id="besoins-envoyer" class="principal">Envoyer la liste</button>
+      <button type="button" id="besoins-vider" class="discret">Vider la liste</button>
+      <p id="message-besoins" class="avis" role="status"></p>
+    </section>
+    <div id="mat-peinture">
+    <h2>Calcul pour la peinture</h2>
     <p class="aide">Pour peindre des murs et des plafonds intérieurs. Indiquez les surfaces et la qualité voulue : la liste se calcule toute seule.</p>
     <form id="formulaire-materiel" class="carte" novalidate>
       <h2>Le chantier</h2>
@@ -291,13 +305,11 @@
       <p id="message-materiel" class="avis" role="status"></p>
       <p class="aide">Logement construit avant 1949 : l'ancienne peinture peut contenir du plomb. Faites vérifier avant de poncer.</p>
     </section>
+    </div>
     <section class="carte">
       <h2>Trouver un magasin</h2>
       <label>Type de magasin
         <select id="mat-magasin">
-          <option>magasin de peinture</option>
-          <option>magasin de bricolage</option>
-          <option>fournisseur peinture professionnel</option>
         </select>
       </label>
       <label>Ville <small>vide : autour de vous</small><input type="text" id="mat-ville" autocomplete="off"></label>
@@ -434,6 +446,12 @@
     </form>
     <p id="catalogue-vide" class="aide">Votre catalogue est vide. Vous pouvez aussi le remplir depuis un devis, avec « Garder ce prix dans mon catalogue ».</p>
     <div id="liste-tarifs"></div>
+    <p id="prestations-sans-metier" class="aide"><a href="#entreprise">Choisissez vos métiers</a> pour voir des prestations proposées.</p>
+    <section id="prestations" class="carte" hidden>
+      <h2>Prestations proposées</h2>
+      <p class="aide">Selon vos métiers. Elles n'ont pas de prix : ajoutez le vôtre. Elles apparaissent déjà dans les suggestions du devis.</p>
+      <div id="liste-prestations"></div>
+    </section>
   </main>
 
   <!-- ÉCRAN 4 : l'entreprise et les réglages -->
@@ -451,6 +469,16 @@
       </div>
       <label>Assurance décennale <small>assureur, contrat, zone couverte</small><textarea id="ent-assurance" rows="2"></textarea></label>
       <label>Mentions en bas du devis <small>paiement, déplacement, taux horaire…</small><textarea id="ent-mentions" rows="4">Devis gratuit.</textarea></label>
+    </section>
+    <section class="carte">
+      <h2>Mes métiers</h2>
+      <p id="metiers-choisis"></p>
+      <details id="choix-metiers">
+        <summary>Choisir mes métiers</summary>
+        <p class="aide">Cochez un ou plusieurs métiers. L'application adapte les prestations, le matériel et les magasins.</p>
+        <div id="liste-metiers"></div>
+        <label>Autre métier <small>s'il n'est pas dans la liste</small><input type="text" id="metier-autre" autocomplete="off"></label>
+      </details>
     </section>
     <section class="carte">
       <h2>Sauvegarde</h2>
@@ -590,6 +618,10 @@
       <a class="devis-signature bouton" href="#"></a>
       <a class="devis-achats bouton" href="#"></a>
       <a class="devis-rapport bouton" href="#"></a>
+      <div class="devis-actions">
+        <button type="button" class="devis-modifier">Modifier</button>
+        <button type="button" class="devis-copier">Copier</button>
+      </div>
       <button type="button" class="devis-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer de la liste</button>
     </article>
   </template>
@@ -642,6 +674,7 @@
   <script src="signature.js"></script>
   <script src="rapport.js"></script>
   <script src="materiel.js"></script>
+  <script src="metiers.js"></script>
   <script src="achats.js"></script>
   <script src="stock.js"></script>
   <script src="ticket.js"></script>

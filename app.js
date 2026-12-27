@@ -1178,7 +1178,7 @@ document.getElementById("sauvegarder").addEventListener("click", async function 
 
   ecrireMemoire("derniere-sauvegarde", dateDuJour());
   afficherSauvegarde();
-  messageSauvegarde("Le fichier est créé dans vos téléchargements. Envoyez-vous une copie par e-mail ou mettez-la dans votre Drive.", true);
+  messageSauvegarde("La copie de secours est dans vos téléchargements. Ne l'ouvrez pas : elle ne se lit pas. Pour l'utiliser un jour, touchez « Restaurer un fichier ». Envoyez-vous-la par e-mail ou mettez-la dans votre Drive.", true);
 });
 
 function messageSauvegarde(texte, bon) {

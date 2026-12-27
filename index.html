@@ -34,6 +34,7 @@
 </head>
 <body>
   <h1>Nouveau devis</h1>
+  <p id="alerte-relances" hidden><a href="#suivi"></a></p>
 
   <details id="entreprise">
     <summary>Mon entreprise (à remplir une seule fois)</summary>
@@ -54,6 +55,8 @@
   <h2>Client</h2>
   <p><label>Nom du client<br><input type="text" id="client"></label></p>
   <p><label>Adresse du client<br><textarea id="client-adresse" rows="2"></textarea></label></p>
+  <p><label>E-mail du client (pour les relances)<br><input type="email" id="client-email"></label></p>
+  <p><label>Téléphone du client (pour les relances)<br><input type="tel" id="client-telephone"></label></p>
   <p><label>Adresse des travaux (si différente)<br><textarea id="chantier" rows="2"></textarea></label></p>
 
   <h2>Travaux</h2>
@@ -90,8 +93,39 @@
   <p>TVA : <span id="total-tva">0,00 €</span></p>
   <p><strong>Total TTC : <span id="total-ttc">0,00 €</span></strong></p>
 
-  <p><button type="button" id="creer-pdf">📄 Créer le PDF</button></p>
+  <p><button type="button" id="creer-pdf">📄 Créer le PDF</button>
+    <button type="button" id="nouveau-devis">Nouveau devis</button></p>
   <p id="message-pdf" role="status"></p>
+
+  <h2 id="suivi">Mes devis</h2>
+  <p><small>Chaque devis est ajouté ici quand tu crées son PDF. La liste reste dans ce navigateur, sur cet appareil : garde aussi tes PDF.</small></p>
+  <div id="liste-devis"></div>
+
+  <!-- Modèle d'un devis enregistré, recopié pour chaque devis de la liste -->
+  <template id="modele-devis">
+    <fieldset class="devis">
+      <legend class="devis-titre"></legend>
+      <p class="devis-infos"></p>
+      <p><strong class="devis-alerte"></strong></p>
+      <p><label>État<br>
+        <select class="devis-etat">
+          <option value="attente">En attente</option>
+          <option value="accepte">Accepté</option>
+          <option value="refuse">Refusé</option>
+        </select>
+      </label></p>
+      <details class="devis-relance">
+        <summary>Relancer le client</summary>
+        <p><label>Message (tu peux le modifier)<br><textarea class="relance-texte" rows="9"></textarea></label></p>
+        <p>Ouvrir le message dans :
+          <a class="relance-email" href="#">E-mail</a> ·
+          <a class="relance-sms" href="#">SMS</a> ·
+          <a class="relance-whatsapp" href="#" target="_blank" rel="noopener">WhatsApp</a></p>
+        <p><button type="button" class="relance-faite">J'ai envoyé la relance</button></p>
+      </details>
+      <p><button type="button" class="devis-supprimer">Supprimer de la liste</button></p>
+    </fieldset>
+  </template>
 
   <!-- Le devis imprimable : le JavaScript le remplit au moment de créer le PDF -->
   <section id="devis-pdf">
@@ -505,13 +539,16 @@
     entreprise.open = !texteDe("ent-nom");
 
     // Date du jour, et numéro qui suit celui du dernier PDF : 2026-001, 2026-002…
-    const aujourdhui = new Date();
-    const annee = aujourdhui.getFullYear();
+    function dateDuJour() {
+      const jour = new Date();
+      return [jour.getFullYear(), jour.getMonth() + 1, jour.getDate()]
+        .map((nombre) => String(nombre).padStart(2, "0")).join("-");
+    }
+    const annee = new Date().getFullYear();
     const dernier = (lireMemoire("dernier-numero") || "").match(/^(\d{4})-(\d+)$/);
     const suivant = dernier && Number(dernier[1]) === annee ? Number(dernier[2]) + 1 : 1;
     document.getElementById("numero").value = annee + "-" + String(suivant).padStart(3, "0");
-    document.getElementById("date").value = [annee, aujourdhui.getMonth() + 1, aujourdhui.getDate()]
-      .map((nombre) => String(nombre).padStart(2, "0")).join("-");
+    document.getElementById("date").value = dateDuJour();
 
     // Lit les lignes, sans celles qui sont entièrement vides
     function lireLignes() {
@@ -607,13 +644,169 @@
         message.textContent = "Il manque : " + manque.join(", ") + ".";
         return;
       }
-      message.textContent = "Dans la fenêtre d'impression, choisis « Enregistrer au format PDF ».";
-      ecrireMemoire("dernier-numero", texteDe("numero"));
+      // Un même numéro ne doit pas servir pour deux clients
+      const existant = lireDevis().find((d) => d.numero === texteDe("numero"));
+      if (existant && existant.client !== texteDe("client")) {
+        message.textContent = "Le numéro " + existant.numero + " est déjà pris par le devis de " + existant.client + ". Change le numéro.";
+        return;
+      }
+      const enregistre = enregistrerDevis();
+      message.textContent = "Dans la fenêtre d'impression, choisis « Enregistrer au format PDF ». "
+        + (enregistre ? "Le devis est ajouté à « Mes devis »." : "Attention : le navigateur n'a pas pu l'ajouter à « Mes devis ».");
+      // Refaire le PDF d'un ancien devis ne doit pas faire reculer la numérotation
+      if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
       // Le titre de la page sert de nom au fichier PDF
       document.title = ("Devis " + texteDe("numero") + " - " + texteDe("client")).replace(/[\\/:*?"<>|]/g, "-");
       remplirPdf();
       window.print();
     });
+
+    // ---------- MES DEVIS ET RELANCES ----------
+
+    const JOURS_AVANT_RELANCE = 7;
+    const listeDevis = document.getElementById("liste-devis");
+
+    // La liste est gardée sous forme de texte (JSON) dans la mémoire du navigateur
+    function lireDevis() {
+      try {
+        const liste = JSON.parse(lireMemoire("devis"));
+        return Array.isArray(liste) ? liste : [];
+      } catch (erreur) {
+        return [];
+      }
+    }
+
+    // Modifie un devis de la liste, puis met l'affichage à jour
+    function modifierDevis(numero, changement) {
+      const liste = lireDevis();
+      const devis = liste.find((d) => d.numero === numero);
+      if (devis) changement(devis);
+      ecrireMemoire("devis", JSON.stringify(liste));
+      afficherDevis();
+    }
+
+    // Ajoute le devis du formulaire, ou remplace celui qui a le même numéro.
+    // Renvoie false si le navigateur n'a pas pu l'enregistrer
+    function enregistrerDevis() {
+      const travaux = lireLignes();
+      const liste = lireDevis();
+      const ancien = liste.find((d) => d.numero === texteDe("numero"));
+      const devis = {
+        etat: "attente",
+        relances: [],
+        ...ancien,
+        numero: texteDe("numero"),
+        date: texteDe("date"),
+        validite: Number(texteDe("validite")),
+        client: texteDe("client"),
+        email: texteDe("client-email"),
+        telephone: texteDe("client-telephone"),
+        ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0))
+      };
+      const texte = JSON.stringify([...liste.filter((d) => d !== ancien), devis]);
+      ecrireMemoire("devis", texte);
+      afficherDevis();
+      return lireMemoire("devis") === texte;
+    }
+
+    // Nombre de jours entre deux dates écrites « 2026-12-27 »
+    function joursEntre(debut, fin) {
+      return Math.round((Date.parse(fin) - Date.parse(debut)) / 86400000);
+    }
+
+    function dateFrancaise(date) {
+      return date.split("-").reverse().join("/");
+    }
+
+    // À relancer : en attente, et sans nouvelles depuis 7 jours
+    function aRelancer(devis) {
+      const dernierContact = devis.relances[devis.relances.length - 1] || devis.date;
+      return devis.etat === "attente" && joursEntre(dernierContact, dateDuJour()) >= JOURS_AVANT_RELANCE;
+    }
+
+    function estExpire(devis) {
+      return joursEntre(devis.date, dateDuJour()) > devis.validite;
+    }
+
+    function messageRelance(devis) {
+      return "Bonjour " + devis.client + ",\n\n"
+        + "Je me permets de revenir vers vous au sujet du devis n° " + devis.numero
+        + " du " + dateFrancaise(devis.date) + ", d'un montant de " + enEuros(devis.ttc) + " TTC.\n\n"
+        + (estExpire(devis)
+          ? "Sa durée de validité est dépassée, mais je peux vous l'actualiser si votre projet est toujours d'actualité.\n\n"
+          : "Avez-vous pu en prendre connaissance ? Je reste disponible pour répondre à vos questions.\n\n")
+        + "Cordialement,\n" + [texteDe("ent-nom"), texteDe("ent-contact")].filter(Boolean).join("\n");
+    }
+
+    // Met un numéro français au format international : 06 12… devient 33612…
+    function telephoneInternational(telephone) {
+      return telephone.replace(/\(0\)/g, "").replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "33");
+    }
+
+    // Prépare les liens qui ouvrent l'e-mail, les SMS ou WhatsApp avec le message
+    function preparerLiens(carte, devis) {
+      const texte = encodeURIComponent(carte.querySelector(".relance-texte").value);
+      const telephone = telephoneInternational(devis.telephone);
+      carte.querySelector(".relance-email").href = "mailto:" + encodeURIComponent(devis.email)
+        + "?subject=" + encodeURIComponent("Votre devis n° " + devis.numero) + "&body=" + texte.replace(/%0A/g, "%0D%0A");
+      carte.querySelector(".relance-sms").href = "sms:" + (telephone && "+" + telephone) + "?&body=" + texte;
+      carte.querySelector(".relance-whatsapp").href = "https://wa.me/" + telephone + "?text=" + texte;
+    }
+
+    function creerCarte(devis) {
+      const carte = document.getElementById("modele-devis").content.cloneNode(true).firstElementChild;
+      const trouver = (classe) => carte.querySelector("." + classe);
+
+      trouver("devis-titre").textContent = devis.numero + " – " + devis.client;
+      trouver("devis-infos").textContent = enEuros(devis.ttc) + " TTC, devis du " + dateFrancaise(devis.date)
+        + (devis.relances.length ? ". Relances : " + devis.relances.map(dateFrancaise).join(", ") : "");
+      trouver("devis-alerte").textContent = [aRelancer(devis) && "🔔 À relancer",
+        devis.etat === "attente" && estExpire(devis) && "Validité dépassée"].filter(Boolean).join(" – ");
+
+      trouver("devis-etat").value = devis.etat;
+      trouver("devis-etat").addEventListener("change", function (evenement) {
+        modifierDevis(devis.numero, (d) => { d.etat = evenement.target.value; });
+      });
+
+      // On ne relance que les devis en attente
+      trouver("devis-relance").hidden = devis.etat !== "attente";
+      trouver("devis-relance").addEventListener("toggle", function (evenement) {
+        if (!evenement.target.open) return;
+        trouver("relance-texte").value = messageRelance(devis);
+        preparerLiens(carte, devis);
+      });
+      trouver("relance-texte").addEventListener("input", () => preparerLiens(carte, devis));
+      trouver("relance-faite").addEventListener("click", function () {
+        modifierDevis(devis.numero, (d) => { d.relances.push(dateDuJour()); });
+      });
+
+      trouver("devis-supprimer").addEventListener("click", function () {
+        if (!confirm("Supprimer le devis " + devis.numero + " de la liste ? C'est définitif.")) return;
+        ecrireMemoire("devis", JSON.stringify(lireDevis().filter((d) => d.numero !== devis.numero)));
+        afficherDevis();
+      });
+      return carte;
+    }
+
+    // Affiche les devis : ceux à relancer d'abord, puis les plus récents
+    function afficherDevis() {
+      const liste = lireDevis().sort((a, b) => aRelancer(b) - aRelancer(a)
+        || b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
+      listeDevis.replaceChildren(...liste.map(creerCarte));
+      if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant.";
+
+      const nombre = liste.filter(aRelancer).length;
+      const alerte = document.getElementById("alerte-relances");
+      alerte.hidden = nombre === 0;
+      alerte.firstElementChild.textContent = "🔔 " + nombre + " devis à relancer";
+    }
+
+    // Recharge la page : formulaire vide et numéro suivant
+    document.getElementById("nouveau-devis").addEventListener("click", function () {
+      if (confirm("Commencer un nouveau devis ? Le formulaire sera vidé.")) location.reload();
+    });
+
+    afficherDevis();
 
     // Le devis commence avec une ligne vide
     ajouterLigne();

@@ -4,12 +4,57 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mon devis</title>
+  <style>
+    /* Le devis imprimable est caché à l'écran */
+    #devis-pdf { display: none; }
+
+    /* À l'impression (ou en PDF), c'est l'inverse : on ne voit que lui */
+    @page { size: A4; margin: 15mm; }
+    @media print {
+      body { margin: 0; font: 11pt Arial, sans-serif; color: #000; }
+      body > *:not(#devis-pdf) { display: none; }
+      #devis-pdf { display: block; }
+      #devis-pdf p { margin: 0 0 2mm; }
+      #devis-pdf h1 { font-size: 20pt; margin: 8mm 0 2mm; }
+      #devis-pdf h2 { font-size: 11pt; margin: 0 0 1mm; }
+      #devis-pdf .texte { white-space: pre-line; overflow-wrap: anywhere; }
+      #devis-pdf .colonnes { display: flex; gap: 10mm; margin: 6mm 0; }
+      #devis-pdf .colonnes > div { flex: 1; min-width: 0; }
+      #devis-pdf table { width: 100%; border-collapse: collapse; }
+      #devis-pdf th { border-bottom: 1.5pt solid #000; text-align: left; }
+      #devis-pdf td { border-bottom: 0.5pt solid #999; overflow-wrap: anywhere; }
+      #devis-pdf th, #devis-pdf td { padding: 2mm 1mm; vertical-align: top; }
+      #devis-pdf .nombre { text-align: right; white-space: nowrap; overflow-wrap: normal; }
+      #devis-pdf tr, #devis-pdf .bloc { break-inside: avoid; }
+      #devis-pdf .totaux { width: 80mm; margin: 5mm 0 8mm auto; }
+      #devis-pdf .ttc td { font-weight: bold; font-size: 13pt; border-bottom: none; }
+      #devis-pdf .signature { margin-top: 8mm; padding: 4mm; min-height: 30mm; border: 0.5pt solid #000; }
+    }
+  </style>
 </head>
 <body>
   <h1>Nouveau devis</h1>
 
+  <details id="entreprise">
+    <summary>Mon entreprise (à remplir une seule fois)</summary>
+    <p><small>Ces informations restent dans ce navigateur, sur cet appareil. Elles ne sont pas envoyées sur Internet.</small></p>
+    <p><label>Nom de l'entreprise<br><input type="text" id="ent-nom"></label></p>
+    <p><label>Adresse<br><textarea id="ent-adresse" rows="2"></textarea></label></p>
+    <p><label>SIRET (14 chiffres)<br><input type="text" id="ent-siret" inputmode="numeric"></label></p>
+    <p><label>Téléphone et e-mail<br><input type="text" id="ent-contact"></label></p>
+    <p><label>Assurance décennale (assureur, numéro de contrat, zone couverte)<br><textarea id="ent-assurance" rows="2"></textarea></label></p>
+    <p><label>Mentions en bas du devis (paiement, déplacement, taux horaire…)<br><textarea id="ent-mentions" rows="4">Devis gratuit.</textarea></label></p>
+  </details>
+
+  <h2>Devis</h2>
+  <p><label>Numéro<br><input type="text" id="numero"></label></p>
+  <p><label>Date<br><input type="date" id="date"></label></p>
+  <p><label>Valable pendant (jours)<br><input type="number" id="validite" min="1" value="30"></label></p>
+
   <h2>Client</h2>
   <p><label>Nom du client<br><input type="text" id="client"></label></p>
+  <p><label>Adresse du client<br><textarea id="client-adresse" rows="2"></textarea></label></p>
+  <p><label>Adresse des travaux (si différente)<br><textarea id="chantier" rows="2"></textarea></label></p>
 
   <h2>Travaux</h2>
   <p>« Parler avec l'assistant » : il te pose les questions une par une, tu réponds à voix haute.</p>
@@ -44,6 +89,28 @@
   <p>Total HT : <span id="total-ht">0,00 €</span></p>
   <p>TVA : <span id="total-tva">0,00 €</span></p>
   <p><strong>Total TTC : <span id="total-ttc">0,00 €</span></strong></p>
+
+  <p><button type="button" id="creer-pdf">📄 Créer le PDF</button></p>
+  <p id="message-pdf" role="status"></p>
+
+  <!-- Le devis imprimable : le JavaScript le remplit au moment de créer le PDF -->
+  <section id="devis-pdf">
+    <p><strong class="texte" id="pdf-ent-nom"></strong></p>
+    <p class="texte" id="pdf-ent-infos"></p>
+    <h1 id="pdf-titre"></h1>
+    <p id="pdf-dates"></p>
+    <div class="colonnes">
+      <div><h2>Client</h2><p class="texte" id="pdf-client"></p></div>
+      <div><h2>Lieu des travaux</h2><p class="texte" id="pdf-chantier"></p></div>
+    </div>
+    <table>
+      <thead><tr><th>Description</th><th class="nombre">Quantité</th><th class="nombre">Prix unit. HT</th><th class="nombre">TVA</th><th class="nombre">Total HT</th></tr></thead>
+      <tbody id="pdf-lignes"></tbody>
+    </table>
+    <table class="totaux bloc"><tbody id="pdf-totaux"></tbody></table>
+    <p class="texte" id="pdf-mentions"></p>
+    <div class="signature bloc">Date et signature du client, précédées de la mention « Bon pour accord » :</div>
+  </section>
 
   <script>
     const lignes = document.getElementById("lignes");
@@ -409,6 +476,143 @@
       const ligne = bouton.closest(".ligne");
       if (bouton.matches(".converser")) lancer(ligne, bouton, converser);
       if (bouton.matches(".dicter")) lancer(ligne, bouton, dicter);
+    });
+
+    // ---------- PDF ----------
+
+    // Raccourci : le texte d'une case, sans espaces inutiles
+    function texteDe(id) {
+      return document.getElementById(id).value.trim();
+    }
+
+    // La mémoire du navigateur (localStorage). Si elle est bloquée, la page marche quand même
+    function lireMemoire(cle) {
+      try { return localStorage.getItem(cle); } catch (erreur) { return null; }
+    }
+    function ecrireMemoire(cle, valeur) {
+      try { localStorage.setItem(cle, valeur); } catch (erreur) { /* rien à faire */ }
+    }
+
+    // Retrouve les informations de l'entreprise, puis les garde à chaque changement
+    const entreprise = document.getElementById("entreprise");
+    for (const zone of entreprise.querySelectorAll("input, textarea")) {
+      const valeur = lireMemoire(zone.id);
+      if (valeur !== null) zone.value = valeur;
+      zone.addEventListener("input", function () {
+        ecrireMemoire(zone.id, zone.value);
+      });
+    }
+    entreprise.open = !texteDe("ent-nom");
+
+    // Date du jour, et numéro qui suit celui du dernier PDF : 2026-001, 2026-002…
+    const aujourdhui = new Date();
+    const annee = aujourdhui.getFullYear();
+    const dernier = (lireMemoire("dernier-numero") || "").match(/^(\d{4})-(\d+)$/);
+    const suivant = dernier && Number(dernier[1]) === annee ? Number(dernier[2]) + 1 : 1;
+    document.getElementById("numero").value = annee + "-" + String(suivant).padStart(3, "0");
+    document.getElementById("date").value = [annee, aujourdhui.getMonth() + 1, aujourdhui.getDate()]
+      .map((nombre) => String(nombre).padStart(2, "0")).join("-");
+
+    // Lit les lignes, sans celles qui sont entièrement vides
+    function lireLignes() {
+      return [...lignes.querySelectorAll(".ligne")].map(function (ligne, index) {
+        const quantite = Number(ligne.querySelector(".quantite").value);
+        const prix = Number(ligne.querySelector(".prix").value);
+        const taux = Number(ligne.querySelector(".tva").value);
+        const ht = arrondir(quantite * prix);
+        return {
+          numero: index + 1,
+          description: ligne.querySelector(".description").value.trim(),
+          quantite, prix, taux, ht,
+          tva: arrondir(ht * taux / 100)
+        };
+      }).filter((ligne) => ligne.description || ligne.quantite || ligne.prix);
+    }
+
+    // Liste ce qui manque avant de créer le PDF
+    function verifier() {
+      const manque = [];
+      if (!texteDe("ent-nom")) manque.push("le nom de l'entreprise");
+      if (!texteDe("ent-adresse")) manque.push("l'adresse de l'entreprise");
+      if (!/^\d{14}$/.test(texteDe("ent-siret").replace(/\s/g, ""))) manque.push("le SIRET (14 chiffres)");
+      if (manque.length) entreprise.open = true;
+      if (!texteDe("numero")) manque.push("le numéro du devis");
+      if (!texteDe("date")) manque.push("la date");
+      if (!(Number(texteDe("validite")) > 0)) manque.push("la durée de validité");
+      if (!texteDe("client")) manque.push("le nom du client");
+      if (!texteDe("client-adresse") && !texteDe("chantier")) manque.push("l'adresse du client ou des travaux");
+
+      const travaux = lireLignes();
+      if (!travaux.length) manque.push("au moins une ligne de travaux");
+      for (const ligne of travaux) {
+        if (!ligne.description || !(ligne.quantite > 0) || !(ligne.prix > 0)) manque.push("la ligne " + ligne.numero + " (incomplète)");
+      }
+      return manque;
+    }
+
+    // Ajoute une rangée à un tableau ; toutes les cases sauf la première sont des nombres
+    function ajouterRangee(tableau, cases) {
+      const rangee = tableau.insertRow();
+      cases.forEach(function (texte, index) {
+        const cellule = rangee.insertCell();
+        cellule.textContent = texte;
+        if (index > 0) cellule.className = "nombre";
+      });
+      return rangee;
+    }
+
+    // Recopie le formulaire dans le devis imprimable
+    function remplirPdf() {
+      const ecrire = (id, texte) => { document.getElementById(id).textContent = texte; };
+      const [a, m, j] = texteDe("date").split("-");
+      const assurance = texteDe("ent-assurance");
+
+      ecrire("pdf-ent-nom", texteDe("ent-nom"));
+      ecrire("pdf-ent-infos", [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"), texteDe("ent-contact")]
+        .filter(Boolean).join("\n"));
+      ecrire("pdf-titre", "Devis n° " + texteDe("numero"));
+      ecrire("pdf-dates", "Date : " + j + "/" + m + "/" + a + " – Valable " + texteDe("validite") + " jours");
+      ecrire("pdf-client", texteDe("client") + "\n" + texteDe("client-adresse"));
+      ecrire("pdf-chantier", texteDe("chantier") || texteDe("client-adresse"));
+      ecrire("pdf-mentions", [assurance && "Assurance décennale : " + assurance, texteDe("ent-mentions")]
+        .filter(Boolean).join("\n"));
+
+      const tableau = document.getElementById("pdf-lignes");
+      const totaux = document.getElementById("pdf-totaux");
+      tableau.textContent = "";
+      totaux.textContent = "";
+
+      let totalHt = 0;
+      let totalTva = 0;
+      const tvaParTaux = new Map(); // une rangée de TVA pour chaque taux utilisé
+      for (const ligne of lireLignes()) {
+        const taux = ligne.taux.toLocaleString("fr-FR") + " %";
+        ajouterRangee(tableau, [ligne.description, ligne.quantite.toLocaleString("fr-FR"), enEuros(ligne.prix), taux, enEuros(ligne.ht)]);
+        totalHt = arrondir(totalHt + ligne.ht);
+        totalTva = arrondir(totalTva + ligne.tva);
+        tvaParTaux.set(taux, arrondir((tvaParTaux.get(taux) || 0) + ligne.tva));
+      }
+      ajouterRangee(totaux, ["Total HT", enEuros(totalHt)]);
+      for (const [taux, montant] of tvaParTaux) ajouterRangee(totaux, ["TVA " + taux, enEuros(montant)]);
+      ajouterRangee(totaux, ["Total TTC", enEuros(arrondir(totalHt + totalTva))]).className = "ttc";
+    }
+
+    // Remplit aussi le devis si on imprime avec le menu du navigateur ou Ctrl+P
+    window.addEventListener("beforeprint", remplirPdf);
+
+    document.getElementById("creer-pdf").addEventListener("click", function () {
+      const message = document.getElementById("message-pdf");
+      const manque = verifier();
+      if (manque.length) {
+        message.textContent = "Il manque : " + manque.join(", ") + ".";
+        return;
+      }
+      message.textContent = "Dans la fenêtre d'impression, choisis « Enregistrer au format PDF ».";
+      ecrireMemoire("dernier-numero", texteDe("numero"));
+      // Le titre de la page sert de nom au fichier PDF
+      document.title = ("Devis " + texteDe("numero") + " - " + texteDe("client")).replace(/[\\/:*?"<>|]/g, "-");
+      remplirPdf();
+      window.print();
     });
 
     // Le devis commence avec une ligne vide

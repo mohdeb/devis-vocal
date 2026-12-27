@@ -1,0 +1,33 @@
+// Le « service worker » : un petit programme que le navigateur garde en arrière-plan.
+// Il va toujours chercher la dernière version de la page, et sert la copie gardée sans Internet.
+const COPIE = "devis-vocal";
+const FICHIERS = ["./", "style.css", "app.js", "icones/icone-192.png"];
+
+self.addEventListener("install", function (evenement) {
+  self.skipWaiting();
+  evenement.waitUntil(caches.open(COPIE).then((copie) => copie.addAll(
+    FICHIERS.map((fichier) => new Request(fichier, { cache: "no-cache" })))));
+});
+
+self.addEventListener("activate", function (evenement) {
+  evenement.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("fetch", function (evenement) {
+  // On ne s'occupe que de la page et de ses fichiers. Les sons suivent le chemin normal
+  const adresse = new URL(evenement.request.url);
+  const page = evenement.request.mode === "navigate";
+  const fichier = FICHIERS.some((nom) => nom !== "./" && adresse.href === new URL(nom, self.registration.scope).href);
+  if (page || fichier) evenement.respondWith(charger(adresse.href, page ? "./" : adresse.href));
+});
+
+async function charger(adresse, cle) {
+  const copie = await caches.open(COPIE);
+  try {
+    const reponse = await fetch(adresse, { cache: "no-cache" });
+    if (reponse.ok) await copie.put(cle, reponse.clone());
+    return reponse;
+  } catch (erreur) {
+    return (await copie.match(cle)) || Response.error();
+  }
+}

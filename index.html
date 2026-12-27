@@ -2,153 +2,196 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mon devis</title>
-  <style>
-    /* Le devis imprimable est caché à l'écran */
-    #devis-pdf { display: none; }
-
-    /* À l'impression (ou en PDF), c'est l'inverse : on ne voit que lui */
-    @page { size: A4; margin: 15mm; }
-    @media print {
-      body { margin: 0; font: 11pt Arial, sans-serif; color: #000; }
-      body > *:not(#devis-pdf) { display: none; }
-      #devis-pdf { display: block; }
-      #devis-pdf p { margin: 0 0 2mm; }
-      #devis-pdf h1 { font-size: 20pt; margin: 8mm 0 2mm; }
-      #devis-pdf h2 { font-size: 11pt; margin: 0 0 1mm; }
-      #devis-pdf .texte { white-space: pre-line; overflow-wrap: anywhere; }
-      #devis-pdf .colonnes { display: flex; gap: 10mm; margin: 6mm 0; }
-      #devis-pdf .colonnes > div { flex: 1; min-width: 0; }
-      #devis-pdf table { width: 100%; border-collapse: collapse; }
-      #devis-pdf th { border-bottom: 1.5pt solid #000; text-align: left; }
-      #devis-pdf td { border-bottom: 0.5pt solid #999; overflow-wrap: anywhere; }
-      #devis-pdf th, #devis-pdf td { padding: 2mm 1mm; vertical-align: top; }
-      #devis-pdf .nombre { text-align: right; white-space: nowrap; overflow-wrap: normal; }
-      #devis-pdf tr, #devis-pdf .bloc { break-inside: avoid; }
-      #devis-pdf .totaux { width: 80mm; margin: 5mm 0 8mm auto; }
-      #devis-pdf .ttc td { font-weight: bold; font-size: 13pt; border-bottom: none; }
-      #devis-pdf .signature { margin-top: 8mm; padding: 4mm; min-height: 30mm; border: 0.5pt solid #000; }
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Devis Vocal</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#14213d">
+  <link rel="icon" href="icones/icone-192.png">
+  <link rel="apple-touch-icon" href="icones/icone-180.png">
+  <meta name="apple-mobile-web-app-title" content="Devis Vocal">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Nouveau devis</h1>
-  <p><a id="lien-suivi" href="#suivi">📋 Mes devis et relances</a></p>
+  <!-- Les icônes, dessinées une seule fois puis réutilisées -->
+  <svg hidden>
+    <symbol id="i-devis" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
+    <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="i-reglages" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-7h6v7"/></symbol>
+    <symbol id="i-micro" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-corbeille" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-son" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></symbol>
+  </svg>
 
-  <details id="entreprise">
-    <summary>Mon entreprise (à remplir une seule fois)</summary>
-    <p><small>Ces informations restent dans ce navigateur, sur cet appareil. Elles ne sont pas envoyées sur Internet.</small></p>
-    <p><label>Nom de l'entreprise<br><input type="text" id="ent-nom"></label></p>
-    <p><label>Adresse<br><textarea id="ent-adresse" rows="2"></textarea></label></p>
-    <p><label>SIRET (14 chiffres)<br><input type="text" id="ent-siret" inputmode="numeric"></label></p>
-    <p><label>Téléphone<br><input type="tel" id="ent-telephone"></label></p>
-    <p><label>E-mail<br><input type="email" id="ent-email"></label></p>
-    <p><label>Assurance décennale (assureur, numéro de contrat, zone couverte)<br><textarea id="ent-assurance" rows="2"></textarea></label></p>
-    <p><label>Mentions en bas du devis (paiement, déplacement, taux horaire…)<br><textarea id="ent-mentions" rows="4">Devis gratuit.</textarea></label></p>
-  </details>
+  <header class="barre">
+    <a class="marque" href="#devis"><img src="icones/icone-192.png" alt="" width="32" height="32">Devis Vocal</a>
+    <nav class="menu" aria-label="Menu principal">
+      <a href="#devis"><svg><use href="#i-devis"/></svg>Devis</a>
+      <a href="#suivi"><svg><use href="#i-liste"/></svg>Mes devis<span id="nombre-relances" class="pastille" hidden></span></a>
+      <a href="#entreprise"><svg><use href="#i-reglages"/></svg>Entreprise</a>
+    </nav>
+    <span id="installation" hidden><button type="button" id="installer" class="clair">Installer</button></span>
+  </header>
 
-  <h2>Devis</h2>
-  <p><label>Numéro<br><input type="text" id="numero"></label></p>
-  <p><label>Date<br><input type="date" id="date"></label></p>
-  <p><label>Valable pendant (jours)<br><input type="number" id="validite" min="1" value="30"></label></p>
+  <!-- ÉCRAN 1 : le devis en cours -->
+  <main id="vue-devis" class="vue">
+    <div class="entete">
+      <h1>Nouveau devis</h1>
+      <button type="button" id="nouveau-devis" class="discret">Effacer et recommencer</button>
+    </div>
+    <p id="rappel-entreprise" class="avis" hidden>Avant votre premier devis, <a href="#entreprise">renseignez votre entreprise</a>.</p>
 
-  <h2>Client</h2>
-  <p><label>Nom du client<br><input type="text" id="client"></label></p>
-  <p><label>Adresse du client<br><textarea id="client-adresse" rows="2"></textarea></label></p>
-  <p><label>E-mail du client (pour les relances)<br><input type="email" id="client-email"></label></p>
-  <p><label>Téléphone du client (pour les relances)<br><input type="tel" id="client-telephone"></label></p>
-  <p><label>Adresse des travaux (si différente)<br><textarea id="chantier" rows="2"></textarea></label></p>
+    <section class="carte">
+      <h2>Client</h2>
+      <label>Nom du client<input type="text" id="client" autocomplete="off"></label>
+      <label>Adresse du client<textarea id="client-adresse" rows="2"></textarea></label>
+      <div class="deux">
+        <label>Téléphone<input type="tel" id="client-telephone" autocomplete="off"></label>
+        <label>E-mail<input type="email" id="client-email" autocomplete="off"></label>
+      </div>
+      <label>Adresse des travaux <small>si différente</small><textarea id="chantier" rows="2"></textarea></label>
+    </section>
 
-  <h2>Travaux</h2>
-  <p>« Parler avec l'assistant » : il te pose les questions une par une, tu réponds à voix haute.</p>
-  <p><label>Voix de l'assistant<br><select id="choix-voix"></select></label>
-    <button type="button" id="ecouter-voix">🔊 Écouter</button></p>
-  <p><small>Voix de Pierre : <a href="https://github.com/marytts/upmc-pierre-data">données UPMC Pierre</a>, générée avec Piper. Fichiers audio sous licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>.</small></p>
-  <p><small>Pour comprendre ta voix, le navigateur peut l'envoyer à son fournisseur (Google pour Chrome). Évite de dire des informations privées.</small></p>
-  <!-- Les lignes du devis s'ajoutent ici -->
-  <div id="lignes"></div>
-  <p><button type="button" id="ajouter-ligne">+ Ajouter une ligne</button></p>
+    <section>
+      <h2>Travaux</h2>
+      <p class="aide">Appuyez sur « Remplir à la voix » : l'assistant pose les questions, vous répondez.</p>
+      <!-- Les lignes du devis s'ajoutent ici -->
+      <div id="lignes"></div>
+      <button type="button" id="ajouter-ligne" class="ajout"><svg><use href="#i-plus"/></svg>Ajouter une ligne</button>
+      <p class="aide">Votre voix peut être envoyée au fournisseur du navigateur (Google pour Chrome) pour être comprise. Ne dictez pas d'informations privées.</p>
+    </section>
+
+    <section class="carte">
+      <h2>Informations du devis</h2>
+      <div class="trois">
+        <label>Numéro<input type="text" id="numero"></label>
+        <label>Date<input type="date" id="date"></label>
+        <label>Validité <small>en jours</small><input type="number" id="validite" min="1" value="30" inputmode="numeric"></label>
+      </div>
+    </section>
+
+    <section class="carte recap">
+      <p>Total HT<span id="total-ht">0,00 €</span></p>
+      <p>TVA<span id="total-tva">0,00 €</span></p>
+    </section>
+    <p id="message-pdf" class="avis" role="status"></p>
+
+    <!-- Toujours visible en bas de l'écran -->
+    <div class="action">
+      <p>Total TTC<strong id="total-ttc">0,00 €</strong></p>
+      <button type="button" id="creer-pdf" class="principal">Créer le PDF</button>
+    </div>
+  </main>
+
+  <!-- ÉCRAN 2 : les devis enregistrés et les relances -->
+  <main id="vue-suivi" class="vue" hidden>
+    <div class="entete"><h1>Mes devis</h1></div>
+    <p id="devis-en-cours" class="avis"></p>
+    <div class="deux filtres">
+      <label>Rechercher<input type="search" id="recherche" placeholder="Client, numéro ou travaux"></label>
+      <label>Afficher
+        <select id="filtre-etat">
+          <option value="tous">Tous les devis</option>
+          <option value="relancer">À relancer</option>
+          <option value="attente">En attente</option>
+          <option value="accepte">Acceptés</option>
+          <option value="refuse">Refusés</option>
+        </select>
+      </label>
+    </div>
+    <p id="nombre-devis" class="aide" role="status"></p>
+    <div id="liste-devis"></div>
+    <p class="aide">Cette liste reste sur cet appareil. Conservez aussi vos PDF.</p>
+  </main>
+
+  <!-- ÉCRAN 3 : l'entreprise et les réglages -->
+  <main id="vue-entreprise" class="vue" hidden>
+    <div class="entete"><h1>Mon entreprise</h1></div>
+    <p class="aide">À remplir une seule fois. Ces informations restent sur cet appareil et apparaissent sur vos devis.</p>
+    <section id="entreprise" class="carte">
+      <h2>Coordonnées</h2>
+      <label>Nom de l'entreprise<input type="text" id="ent-nom" autocomplete="organization"></label>
+      <label>Adresse<textarea id="ent-adresse" rows="2"></textarea></label>
+      <label>SIRET <small>14 chiffres</small><input type="text" id="ent-siret" inputmode="numeric"></label>
+      <div class="deux">
+        <label>Téléphone<input type="tel" id="ent-telephone" autocomplete="tel"></label>
+        <label>E-mail<input type="email" id="ent-email" autocomplete="email"></label>
+      </div>
+      <label>Assurance décennale <small>assureur, contrat, zone couverte</small><textarea id="ent-assurance" rows="2"></textarea></label>
+      <label>Mentions en bas du devis <small>paiement, déplacement, taux horaire…</small><textarea id="ent-mentions" rows="4">Devis gratuit.</textarea></label>
+    </section>
+    <section class="carte">
+      <h2>Voix de l'assistant</h2>
+      <label>Voix<select id="choix-voix"></select></label>
+      <button type="button" id="ecouter-voix"><svg><use href="#i-son"/></svg>Écouter</button>
+      <p class="aide">Voix de Pierre : <a href="https://github.com/marytts/upmc-pierre-data">données UPMC Pierre</a>, générée avec Piper. Fichiers audio sous licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>.</p>
+    </section>
+    <p id="installation-iphone" class="avis" hidden>Pour installer l'application sur iPhone : dans Safari, touchez Partager, puis « Sur l'écran d'accueil ».</p>
+  </main>
 
   <!-- Modèle d'une ligne : invisible, il est recopié pour chaque nouvelle ligne -->
   <template id="modele-ligne">
-    <fieldset class="ligne">
-      <legend>Ligne</legend>
-      <p><button type="button" class="converser">🗣️ Parler avec l'assistant</button></p>
+    <article class="ligne carte">
+      <div class="entete">
+        <h3 class="titre-ligne">Ligne</h3>
+        <button type="button" class="supprimer-ligne discret"><svg><use href="#i-corbeille"/></svg>Supprimer</button>
+      </div>
+      <button type="button" class="converser"><svg><use href="#i-micro"/></svg><span>Remplir à la voix</span></button>
       <p class="message" role="status"></p>
-      <p><label>Description<br><input type="text" class="description"></label></p>
-      <p><label>Quantité<br><input type="number" class="quantite" min="0" step="any"></label></p>
-      <p><label>Prix unitaire HT (€)<br><input type="number" class="prix" min="0" step="any"></label></p>
-      <p><label>TVA<br>
-        <select class="tva">
-          <option value="20">20 %</option>
-          <option value="10">10 %</option>
-          <option value="5.5">5,5 %</option>
-          <option value="0">Pas de TVA</option>
-        </select>
-      </label></p>
-      <p><button type="button" class="supprimer-ligne">🗑️ Supprimer la ligne</button></p>
-    </fieldset>
+      <label>Description<input type="text" class="description"></label>
+      <div class="trois">
+        <label>Quantité<input type="number" class="quantite" min="0" step="any" inputmode="decimal"></label>
+        <label>Prix HT <small>€</small><input type="number" class="prix" min="0" step="any" inputmode="decimal"></label>
+        <label>TVA
+          <select class="tva">
+            <option value="20">20 %</option>
+            <option value="10">10 %</option>
+            <option value="5.5">5,5 %</option>
+            <option value="0">Sans</option>
+          </select>
+        </label>
+      </div>
+      <p class="sous-total">Total HT de la ligne<strong class="total-ligne">0,00 €</strong></p>
+    </article>
   </template>
-
-  <h2>Totaux</h2>
-  <p>Total HT : <span id="total-ht">0,00 €</span></p>
-  <p>TVA : <span id="total-tva">0,00 €</span></p>
-  <p><strong>Total TTC : <span id="total-ttc">0,00 €</span></strong></p>
-
-  <p><button type="button" id="creer-pdf">📄 Créer le PDF</button>
-    <button type="button" id="nouveau-devis">Nouveau devis</button></p>
-  <p id="message-pdf" role="status"></p>
-
-  <h2 id="suivi">Mes devis et relances</h2>
-  <p><small>Chaque devis est ajouté ici quand tu crées son PDF. La liste reste dans ce navigateur, sur cet appareil : garde aussi tes PDF.</small></p>
-  <p><strong id="devis-en-cours"></strong></p>
-  <p><label>Rechercher (client, numéro ou travaux)<br><input type="search" id="recherche"></label></p>
-  <p><label>Afficher<br>
-    <select id="filtre-etat">
-      <option value="tous">Tous les devis</option>
-      <option value="relancer">À relancer</option>
-      <option value="attente">En attente</option>
-      <option value="accepte">Acceptés</option>
-      <option value="refuse">Refusés</option>
-    </select>
-  </label></p>
-  <p id="nombre-devis" role="status"></p>
-  <div id="liste-devis"></div>
 
   <!-- Modèle d'un devis enregistré, recopié pour chaque devis de la liste -->
   <template id="modele-devis">
-    <fieldset class="devis">
-      <legend class="devis-titre"></legend>
-      <p class="devis-infos"></p>
+    <article class="devis carte">
+      <div class="entete"><h3 class="devis-titre"></h3><strong class="devis-montant"></strong></div>
+      <p class="devis-infos aide"></p>
       <p class="devis-travaux"></p>
-      <p><strong class="devis-alerte"></strong></p>
-      <p><label>État<br>
-        <select class="devis-etat">
-          <option value="attente">En attente</option>
-          <option value="accepte">Accepté</option>
-          <option value="refuse">Refusé</option>
-        </select>
-      </label></p>
+      <p class="devis-alerte"></p>
+      <div class="deux">
+        <label>État
+          <select class="devis-etat">
+            <option value="attente">En attente</option>
+            <option value="accepte">Accepté</option>
+            <option value="refuse">Refusé</option>
+          </select>
+        </label>
+      </div>
       <details class="devis-relance">
         <summary>Relancer le client</summary>
-        <p><label>Message (tu peux le modifier)<br><textarea class="relance-texte" rows="9"></textarea></label></p>
-        <p>Ouvrir le message dans :
-          <a class="relance-email" href="#">E-mail</a> ·
-          <a class="relance-sms" href="#">SMS</a> ·
-          <a class="relance-whatsapp" href="#" target="_blank" rel="noopener">WhatsApp</a></p>
-        <p><button type="button" class="relance-faite">J'ai envoyé la relance</button></p>
+        <label>Message <small>modifiable</small><textarea class="relance-texte" rows="9"></textarea></label>
+        <p class="aide">Ouvrir le message dans :</p>
+        <div class="trois canaux">
+          <a class="relance-email bouton" href="#">E-mail</a>
+          <a class="relance-sms bouton" href="#">SMS</a>
+          <a class="relance-whatsapp bouton" href="#" target="_blank" rel="noopener">WhatsApp</a>
+        </div>
+        <button type="button" class="relance-faite">J'ai envoyé la relance</button>
       </details>
-      <p><button type="button" class="devis-supprimer">Supprimer de la liste</button></p>
-    </fieldset>
+      <button type="button" class="devis-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer de la liste</button>
+    </article>
   </template>
 
   <!-- Le devis imprimable : le JavaScript le remplit au moment de créer le PDF -->
   <section id="devis-pdf">
-    <p><strong class="texte" id="pdf-ent-nom"></strong></p>
-    <p class="texte" id="pdf-ent-infos"></p>
-    <h1 id="pdf-titre"></h1>
-    <p id="pdf-dates"></p>
+    <div class="pdf-tete">
+      <div><p class="texte" id="pdf-ent-nom"></p><p class="texte" id="pdf-ent-infos"></p></div>
+      <div class="pdf-droite"><h1 id="pdf-titre"></h1><p class="texte" id="pdf-dates"></p></div>
+    </div>
     <div class="colonnes">
       <div><h2>Client</h2><p class="texte" id="pdf-client"></p></div>
       <div><h2>Lieu des travaux</h2><p class="texte" id="pdf-chantier"></p></div>
@@ -162,765 +205,6 @@
     <div class="signature bloc">Date et signature du client, précédées de la mention « Bon pour accord » :</div>
   </section>
 
-  <script>
-    const lignes = document.getElementById("lignes");
-    const modele = document.getElementById("modele-ligne");
-
-    // Arrondit au centime (toFixed enlève les petites imprécisions de calcul de l'ordinateur)
-    function arrondir(montant) {
-      return Math.round(Number((montant * 100).toFixed(4))) / 100;
-    }
-
-    // Écrit un montant à la française, par exemple 1 080,00 €
-    function enEuros(montant) {
-      return montant.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-    }
-
-    // Additionne toutes les lignes (une case vide compte pour 0)
-    function calculer() {
-      let totalHt = 0;
-      let totalTva = 0;
-
-      for (const ligne of lignes.querySelectorAll(".ligne")) {
-        const quantite = Number(ligne.querySelector(".quantite").value);
-        const prix = Number(ligne.querySelector(".prix").value);
-        const taux = Number(ligne.querySelector(".tva").value);
-
-        const ht = arrondir(quantite * prix);
-        totalHt = arrondir(totalHt + ht);
-        totalTva = arrondir(totalTva + arrondir(ht * taux / 100));
-      }
-
-      document.getElementById("total-ht").textContent = enEuros(totalHt);
-      document.getElementById("total-tva").textContent = enEuros(totalTva);
-      document.getElementById("total-ttc").textContent = enEuros(arrondir(totalHt + totalTva));
-      signalerDevisEnCours();
-    }
-
-    // Recopie le modèle pour créer une nouvelle ligne vide, puis la numérote
-    function ajouterLigne() {
-      lignes.append(modele.content.cloneNode(true));
-      numeroterLignes();
-      return lignes.lastElementChild;
-    }
-
-    // Écrit « Ligne 1 », « Ligne 2 »… dans l'ordre
-    function numeroterLignes() {
-      [...lignes.children].forEach(function (ligne, index) {
-        ligne.querySelector("legend").textContent = "Ligne " + (index + 1);
-      });
-    }
-
-    // Supprime une ligne, en demandant confirmation si elle est remplie
-    function supprimerLigne(ligne) {
-      const remplie = [...ligne.querySelectorAll("input")].some((zone) => zone.value);
-      if (remplie && !confirm("Supprimer « " + ligne.querySelector("legend").textContent + " » ?")) return;
-      if (session && session.ligne === ligne) arreterConversation();
-      ligne.remove();
-      if (!lignes.children.length) ajouterLigne(); // il reste toujours au moins une ligne
-      numeroterLignes();
-      calculer();
-    }
-
-    // Au clic : ajoute une ligne et place le curseur dans sa description
-    document.getElementById("ajouter-ligne").addEventListener("click", function () {
-      ajouterLigne().querySelector(".description").focus();
-    });
-
-    // Refait le calcul à chaque changement, dans n'importe quelle ligne
-    lignes.addEventListener("input", calculer);
-
-    // ---------- VOIX ----------
-
-    // Les nombres écrits en lettres : « vingt-cinq » doit donner 25
-    const NOMBRES = {
-      "zéro": 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8,
-      neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
-      vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60,
-      cent: 100, cents: 100, mille: 1000
-    };
-
-    // Les « motifs » décrivent la forme des mots à chercher dans la phrase
-    const MOT = "(?:" + Object.keys(NOMBRES).sort((a, b) => b.length - a.length).join("|") + ")(?![\\p{L}])";
-    const MOTS = MOT + "(?:[\\s-]+(?:et[\\s-]+)?" + MOT + ")*";
-    const CHIFFRES = "\\d{1,3}(?:\\s\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?";
-    const NOMBRE = "(?<![\\p{L}\\d.,])(" + CHIFFRES + "|" + MOTS + "(?:\\s+virgule\\s+" + MOTS + ")?)";
-    const UNITE = "(m(?:ètres?)?\\s?(?:²|2|(?:au )?carrés?)|m(?:ètres?)?\\s?(?:³|3|cubes?)|m(?:ètres?)? linéaires?|mètres?|ml|m|heures?|h|jours?|kg|kilos?|litres?)(?![\\p{L}\\d])";
-    const EURO = "(?:€|euros?(?!\\p{L}))";
-
-    function motif(texte) {
-      return new RegExp(texte, "iu");
-    }
-
-    // Transforme « 1 200,50 » ou « vingt-cinq » en vrai nombre
-    function lireNombre(texte) {
-      if (/\d/.test(texte)) {
-        return Number(texte.replace(/\s/g, "").replace(",", "."));
-      }
-      const [entier, decimales] = texte.toLowerCase().split(/\s+virgule\s+/);
-      let total = 0;
-      let partie = 0;
-      for (const mot of entier.split(/[\s-]+/)) {
-        if (mot === "et") continue;
-        const valeur = NOMBRES[mot];
-        if (valeur === 1000) {
-          total += (partie || 1) * 1000;
-          partie = 0;
-        } else if (valeur === 100) {
-          partie = (partie || 1) * 100;
-        } else if (valeur === 20 && partie % 100 === 4) {
-          partie += 76; // quatre-vingts
-        } else {
-          partie += valeur;
-        }
-      }
-      total += partie;
-      return decimales ? Number(total + "." + lireNombre(decimales)) : total;
-    }
-
-    // L'outil de reconnaissance vocale du navigateur (absent de certains navigateurs)
-    const Reconnaissance = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let session = null; // la conversation en cours, s'il y en a une
-
-    const ERREURS = {
-      "not-allowed": "Le micro est bloqué. Autorise-le dans les réglages du site, puis réessaie.",
-      "service-not-allowed": "L'écoute est bloquée sur cet appareil ou ce navigateur.",
-      "audio-capture": "Aucun micro trouvé.",
-      "network": "L'assistant a besoin d'Internet. Vérifie ta connexion."
-    };
-
-    // Écoute une phrase. Le navigateur propose parfois plusieurs versions de ce qu'il a entendu
-    function ecouter() {
-      return new Promise(function (fini) {
-        const reponse = { phrases: [], erreur: "" };
-        const reco = new Reconnaissance();
-        reco.lang = "fr-FR";
-        reco.maxAlternatives = 5;
-        reco.onresult = function (evenement) {
-          reponse.phrases = Array.from(evenement.results[0], (version) => version.transcript);
-        };
-        reco.onerror = function (evenement) {
-          reponse.erreur = ERREURS[evenement.error] || "";
-        };
-        reco.onend = function () {
-          fini(reponse);
-        };
-        session.reco = reco;
-        reco.start();
-      });
-    }
-
-    // Les phrases enregistrées avec la voix de Pierre, dans le dossier « audio »
-    const PRESENTATION = "Bonjour, je suis ton assistant pour les devis.";
-    const FIN = "C'est noté. Vérifie bien la ligne et le total.";
-    const ENREGISTREMENTS = {
-      [PRESENTATION]: "presentation",
-      "Quelle est la description ?": "description",
-      "Je n'ai pas compris. Dis par exemple : peinture mur.": "description-aide",
-      "Quelle quantité ?": "quantite",
-      "Je n'ai pas compris. Dis un nombre, par exemple : 50 mètres carrés.": "quantite-aide",
-      "Quel est le prix unitaire hors taxes ?": "prix",
-      "Je n'ai pas compris. Dis un prix hors taxes, par exemple : 25 euros.": "prix-aide",
-      "Quel est le pourcentage de TVA ?": "tva",
-      "Je n'ai pas compris. Tu peux dire : 20, 10, 5 virgule 5, ou pas de TVA.": "tva-aide",
-      [FIN]: "fin"
-    };
-    const lecteur = new Audio();
-
-    // Joue une phrase enregistrée. Renvoie false si elle n'existe pas ou ne peut pas être lue
-    function jouerEnregistrement(texte) {
-      const fichier = ENREGISTREMENTS[texte];
-      if (!fichier || choixVoix.value !== "pierre") return Promise.resolve(false);
-      return new Promise(function (fini) {
-        lecteur.onended = lecteur.onpause = () => fini(true);
-        lecteur.onerror = () => fini(false);
-        lecteur.src = "audio/" + fichier + ".mp3";
-        // « AbortError » : lecture interrompue exprès, il ne faut pas la remplacer
-        lecteur.play().catch((erreur) => fini(erreur.name === "AbortError"));
-      });
-    }
-
-    // Les voix françaises installées sur l'appareil. Le navigateur n'indique pas si une voix est
-    // masculine : on reconnaît les prénoms connus, sinon on propose chaque voix en plus grave
-    const VOIX_HOMME = /\b(paul|henri|claude|thomas|nicolas|jacques|rémy|remy|guillaume|antoine|male|homme)\b|fr-fr-x-fr[bd]/i;
-    const choixVoix = document.getElementById("choix-voix");
-
-    function voixFrancaises() {
-      if (!window.speechSynthesis) return [];
-      const vues = new Set();
-      return speechSynthesis.getVoices().filter(function (voix) {
-        const nouvelle = /^fr/i.test(voix.lang) && !vues.has(voix.voiceURI);
-        vues.add(voix.voiceURI);
-        return nouvelle;
-      });
-    }
-
-    const estHomme = (voix) => VOIX_HOMME.test(voix.name + " " + voix.voiceURI);
-
-    // Remplit la liste : Pierre d'abord, puis les voix de l'appareil
-    function listerVoix() {
-      const voix = voixFrancaises();
-      choixVoix.replaceChildren(new Option("Pierre (homme)", "pierre"));
-      voix.forEach(function (v, index) {
-        const nom = "Voix " + (index + 1) + " – " + v.name.replace(/^Microsoft | - French.*$/g, "") + (estHomme(v) ? " (homme)" : "");
-        choixVoix.add(new Option(nom, "normal|" + v.voiceURI));
-        if (!estHomme(v)) choixVoix.add(new Option(nom + ", plus grave", "grave|" + v.voiceURI));
-      });
-      if (!voix.length) choixVoix.add(new Option("Voix de l'appareil, plus grave", "grave|"));
-
-      choixVoix.value = lireMemoire("voix-assistant") || "pierre";
-      if (choixVoix.selectedIndex < 0) choixVoix.value = "pierre"; // la voix choisie n'existe plus
-    }
-
-    // Applique la voix choisie à une phrase. Si Pierre ne peut pas être lu,
-    // on le remplace par une voix d'homme de l'appareil, ou par une voix plus grave
-    function reglerVoix(phrase) {
-      const voixAppareil = voixFrancaises();
-      const homme = voixAppareil.find(estHomme);
-      const choix = choixVoix.value !== "pierre" ? choixVoix.value : homme ? "normal|" + homme.voiceURI : "grave|";
-      const [ton, ...adresse] = choix.split("|");
-      const voix = voixAppareil.find((v) => v.voiceURI === adresse.join("|"));
-      phrase.lang = voix ? voix.lang.replace("_", "-") : "fr-FR";
-      if (voix) phrase.voice = voix;
-      phrase.pitch = ton === "grave" ? 0.6 : 1;
-    }
-
-    choixVoix.addEventListener("change", () => ecrireMemoire("voix-assistant", choixVoix.value));
-    document.getElementById("ecouter-voix").addEventListener("click", async function () {
-      if (session) return; // ne coupe pas une conversation
-      if (await jouerEnregistrement(PRESENTATION) || !window.speechSynthesis) return;
-      speechSynthesis.cancel();
-      const essai = new SpeechSynthesisUtterance(PRESENTATION);
-      reglerVoix(essai);
-      speechSynthesis.speak(essai);
-    });
-
-    // Certains navigateurs chargent leurs voix un peu après l'ouverture de la page
-    listerVoix();
-    if (window.speechSynthesis) speechSynthesis.onvoiceschanged = listerVoix;
-
-    // Dit un texte à voix haute, et attend la fin pour que le micro n'entende pas l'assistant
-    async function parler(texte) {
-      if (await jouerEnregistrement(texte) || session.arretee) return;
-      await new Promise(function (fini) {
-        if (!window.speechSynthesis) return fini();
-        const voix = new SpeechSynthesisUtterance(texte);
-        reglerVoix(voix);
-        // Sécurité : si le navigateur ne signale pas la fin, on continue quand même
-        const secours = setTimeout(function () {
-          speechSynthesis.cancel();
-          fini();
-        }, 4000 + texte.length * 120);
-        voix.onend = voix.onerror = function () {
-          clearTimeout(secours);
-          fini();
-        };
-        session.voix = voix;
-        speechSynthesis.speak(voix);
-      });
-    }
-
-    function arreterConversation() {
-      session.arretee = true;
-      if (session.reco) session.reco.stop();
-      lecteur.pause();
-      if (window.speechSynthesis) speechSynthesis.cancel();
-    }
-
-    // Démarre une conversation ; un nouvel appui l'arrête
-    async function lancer(ligne, bouton, travail) {
-      const message = ligne.querySelector(".message");
-      if (!Reconnaissance) {
-        message.textContent = "La voix ne marche pas dans ce navigateur. Essaie avec Chrome.";
-        return;
-      }
-      if (session) {
-        arreterConversation();
-        return;
-      }
-
-      const texteBouton = bouton.textContent;
-      session = { ligne, arretee: false };
-      bouton.textContent = "⏹ Arrêter";
-      try {
-        await travail(ligne, message);
-      } catch (erreur) {
-        message.textContent = "La voix n'a pas marché. Réessaie.";
-      } finally {
-        session = null;
-        bouton.textContent = texteBouton;
-      }
-    }
-
-    // Écrit l'unité proprement : « M carrés », « m 2 » ou « mètres carrés » deviennent m²
-    function uniteCourte(unite) {
-      const texte = unite.toLowerCase();
-      if (/^m.*(²|2|carré)/.test(texte)) return "m²";
-      if (/^m.*(³|3|cube)/.test(texte)) return "m³";
-      if (/^m.*linéaire|^ml$/.test(texte)) return "ml";
-      if (/^m/.test(texte)) return "m";
-      return texte;
-    }
-
-    // Cherche un nombre dans une réponse courte : « à 25 € », « 2 et demi »
-    function nombreDans(phrase) {
-      const texte = phrase.replace(/(\d) virgule (\d)/gi, "$1,$2").replace(/(\d) et demie?/gi, "$1,5");
-      const trouve = texte.match(motif(NOMBRE));
-      return trouve ? lireNombre(trouve[1]) : undefined;
-    }
-
-    // Lit un prix hors taxes, avec les centimes éventuels : « 45 euros 50 ».
-    // Un prix TTC est refusé : la case attend un prix HT
-    function prixDans(phrase) {
-      if (/TTC|toutes taxes/i.test(phrase)) return undefined;
-      const prix = nombreDans(phrase);
-      const centimes = phrase.match(motif(NOMBRE + "\\s*" + EURO + "\\s*(?:et\\s+)?(\\d{1,2})(?![\\d.,])"));
-      return centimes && Number.isInteger(prix) ? Number(prix + "." + centimes[2].padStart(2, "0")) : prix;
-    }
-
-    // Les questions de l'assistant, dans l'ordre.
-    // « noter » remplit la case et renvoie true si la réponse est comprise
-    const QUESTIONS = [
-      {
-        question: "Quelle est la description ?",
-        aide: "Dis par exemple : peinture mur.",
-        noter(ligne, phrase) {
-          const texte = phrase.trim().replace(/[.,;:]+$/, "");
-          if (!texte) return false;
-          ligne.querySelector(".description").value = texte[0].toUpperCase() + texte.slice(1);
-          return true;
-        }
-      },
-      {
-        question: "Quelle quantité ?",
-        aide: "Dis un nombre, par exemple : 50 mètres carrés.",
-        noter(ligne, phrase) {
-          const nombre = nombreDans(phrase);
-          if (!nombre) return false;
-          ligne.querySelector(".quantite").value = nombre;
-          const unite = phrase.match(motif(NOMBRE + "\\s*(?:et demie?\\s*)?" + UNITE));
-          if (unite) ligne.querySelector(".description").value += " (" + uniteCourte(unite[2]) + ")";
-          return true;
-        }
-      },
-      {
-        question: "Quel est le prix unitaire hors taxes ?",
-        aide: "Dis un prix hors taxes, par exemple : 25 euros.",
-        noter(ligne, phrase) {
-          const prix = prixDans(phrase);
-          if (!prix) return false;
-          ligne.querySelector(".prix").value = prix;
-          return true;
-        }
-      },
-      {
-        question: "Quel est le pourcentage de TVA ?",
-        aide: "Tu peux dire : 20, 10, 5 virgule 5, ou pas de TVA.",
-        noter(ligne, phrase) {
-          const sansTva = motif("(?<!\\p{L})(?:pas|sans|aucune|non)(?!\\p{L})").test(phrase);
-          const taux = sansTva ? 0 : nombreDans(phrase);
-          const choix = [...ligne.querySelector(".tva").options].find((option) => Number(option.value) === taux);
-          if (!choix) return false;
-          choix.selected = true;
-          return true;
-        }
-      }
-    ];
-
-    // La conversation : l'assistant pose une question, écoute, remplit, puis passe à la suivante
-    async function converser(ligne, message) {
-      for (const { question, aide, noter } of QUESTIONS) {
-        let compris = false;
-
-        for (let essai = 1; essai <= 3 && !compris; essai++) {
-          const texte = essai === 1 ? question : "Je n'ai pas compris. " + aide;
-          message.textContent = "🔊 " + texte;
-          await parler(texte);
-          if (session.arretee) break;
-
-          message.textContent = "🎤 " + texte + " À toi, j'écoute…";
-          const { phrases, erreur } = await ecouter();
-          if (session.arretee) break;
-          if (erreur) {
-            message.textContent = erreur;
-            return;
-          }
-          // On garde la première version qui a du sens
-          compris = phrases.some((phrase) => noter(ligne, phrase));
-          calculer();
-        }
-
-        if (!compris) {
-          message.textContent = session.arretee
-            ? "Conversation arrêtée. Les réponses déjà données sont gardées."
-            : "Je n'ai pas compris. Termine la ligne au clavier, ou recommence.";
-          return;
-        }
-      }
-
-      const ht = arrondir(Number(ligne.querySelector(".quantite").value) * Number(ligne.querySelector(".prix").value));
-      const ttc = arrondir(ht + arrondir(ht * Number(ligne.querySelector(".tva").value) / 100));
-      const bilan = "C'est noté. Total de la ligne : " + enEuros(ttc) + " toutes taxes comprises. Vérifie les cases.";
-      message.textContent = "✅ " + bilan;
-      // Pierre ne peut pas lire le montant, qui change à chaque fois : il reste affiché
-      await parler(choixVoix.value === "pierre" ? FIN : bilan);
-    }
-
-    lignes.addEventListener("click", function (evenement) {
-      const bouton = evenement.target;
-      const ligne = bouton.closest(".ligne");
-      if (bouton.matches(".converser")) lancer(ligne, bouton, converser);
-      if (bouton.matches(".supprimer-ligne")) supprimerLigne(ligne);
-    });
-
-    // ---------- PDF ----------
-
-    // Raccourci : le texte d'une case, sans espaces inutiles
-    function texteDe(id) {
-      return document.getElementById(id).value.trim();
-    }
-
-    // La mémoire du navigateur (localStorage). Si elle est bloquée, la page marche quand même
-    function lireMemoire(cle) {
-      try { return localStorage.getItem(cle); } catch (erreur) { return null; }
-    }
-    function ecrireMemoire(cle, valeur) {
-      try { localStorage.setItem(cle, valeur); } catch (erreur) { /* rien à faire */ }
-    }
-
-    // Avant, le téléphone et l'e-mail étaient dans une seule case : on les sépare une fois
-    const ancienContact = lireMemoire("ent-contact");
-    if (ancienContact && lireMemoire("ent-telephone") === null && lireMemoire("ent-email") === null) {
-      const email = (ancienContact.match(/[^\s,;/]+@[^\s,;/]+/) || [""])[0];
-      ecrireMemoire("ent-email", email);
-      ecrireMemoire("ent-telephone", ancienContact.replace(email, "").replace(/^[\s,;/-]+|[\s,;/-]+$/g, ""));
-    }
-
-    // Retrouve les informations de l'entreprise, puis les garde à chaque changement
-    const entreprise = document.getElementById("entreprise");
-    for (const zone of entreprise.querySelectorAll("input, textarea")) {
-      const valeur = lireMemoire(zone.id);
-      if (valeur !== null) zone.value = valeur;
-      zone.addEventListener("input", function () {
-        ecrireMemoire(zone.id, zone.value);
-      });
-    }
-    entreprise.open = !texteDe("ent-nom");
-
-    // Date du jour, et numéro qui suit celui du dernier PDF : 2026-001, 2026-002…
-    function dateDuJour() {
-      const jour = new Date();
-      return [jour.getFullYear(), jour.getMonth() + 1, jour.getDate()]
-        .map((nombre) => String(nombre).padStart(2, "0")).join("-");
-    }
-    const annee = new Date().getFullYear();
-    const dernier = (lireMemoire("dernier-numero") || "").match(/^(\d{4})-(\d+)$/);
-    const suivant = dernier && Number(dernier[1]) === annee ? Number(dernier[2]) + 1 : 1;
-    document.getElementById("numero").value = annee + "-" + String(suivant).padStart(3, "0");
-    document.getElementById("date").value = dateDuJour();
-
-    // Lit les lignes, sans celles qui sont entièrement vides
-    function lireLignes() {
-      return [...lignes.querySelectorAll(".ligne")].map(function (ligne, index) {
-        const quantite = Number(ligne.querySelector(".quantite").value);
-        const prix = Number(ligne.querySelector(".prix").value);
-        const taux = Number(ligne.querySelector(".tva").value);
-        const ht = arrondir(quantite * prix);
-        return {
-          numero: index + 1,
-          description: ligne.querySelector(".description").value.trim(),
-          quantite, prix, taux, ht,
-          tva: arrondir(ht * taux / 100)
-        };
-      }).filter((ligne) => ligne.description || ligne.quantite || ligne.prix);
-    }
-
-    // Liste ce qui manque avant de créer le PDF
-    function verifier() {
-      const manque = [];
-      if (!texteDe("ent-nom")) manque.push("le nom de l'entreprise");
-      if (!texteDe("ent-adresse")) manque.push("l'adresse de l'entreprise");
-      if (!/^\d{14}$/.test(texteDe("ent-siret").replace(/\s/g, ""))) manque.push("le SIRET (14 chiffres)");
-      if (manque.length) entreprise.open = true;
-      if (!texteDe("numero")) manque.push("le numéro du devis");
-      if (!texteDe("date")) manque.push("la date");
-      if (!(Number(texteDe("validite")) > 0)) manque.push("la durée de validité");
-      if (!texteDe("client")) manque.push("le nom du client");
-      if (!texteDe("client-adresse") && !texteDe("chantier")) manque.push("l'adresse du client ou des travaux");
-
-      const travaux = lireLignes();
-      if (!travaux.length) manque.push("au moins une ligne de travaux");
-      for (const ligne of travaux) {
-        if (!ligne.description || !(ligne.quantite > 0) || !(ligne.prix > 0)) manque.push("la ligne " + ligne.numero + " (incomplète)");
-      }
-      return manque;
-    }
-
-    // Ajoute une rangée à un tableau ; toutes les cases sauf la première sont des nombres
-    function ajouterRangee(tableau, cases) {
-      const rangee = tableau.insertRow();
-      cases.forEach(function (texte, index) {
-        const cellule = rangee.insertCell();
-        cellule.textContent = texte;
-        if (index > 0) cellule.className = "nombre";
-      });
-      return rangee;
-    }
-
-    // Recopie le formulaire dans le devis imprimable
-    function remplirPdf() {
-      const ecrire = (id, texte) => { document.getElementById(id).textContent = texte; };
-      const [a, m, j] = texteDe("date").split("-");
-      const assurance = texteDe("ent-assurance");
-
-      ecrire("pdf-ent-nom", texteDe("ent-nom"));
-      ecrire("pdf-ent-infos", [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"),
-        texteDe("ent-telephone") && "Tél. : " + texteDe("ent-telephone"), texteDe("ent-email") && "E-mail : " + texteDe("ent-email")]
-        .filter(Boolean).join("\n"));
-      ecrire("pdf-titre", "Devis n° " + texteDe("numero"));
-      ecrire("pdf-dates", "Date : " + j + "/" + m + "/" + a + " – Valable " + texteDe("validite") + " jours");
-      ecrire("pdf-client", texteDe("client") + "\n" + texteDe("client-adresse"));
-      ecrire("pdf-chantier", texteDe("chantier") || texteDe("client-adresse"));
-      ecrire("pdf-mentions", [assurance && "Assurance décennale : " + assurance, texteDe("ent-mentions")]
-        .filter(Boolean).join("\n"));
-
-      const tableau = document.getElementById("pdf-lignes");
-      const totaux = document.getElementById("pdf-totaux");
-      tableau.textContent = "";
-      totaux.textContent = "";
-
-      let totalHt = 0;
-      let totalTva = 0;
-      const tvaParTaux = new Map(); // une rangée de TVA pour chaque taux utilisé
-      for (const ligne of lireLignes()) {
-        const taux = ligne.taux.toLocaleString("fr-FR") + " %";
-        ajouterRangee(tableau, [ligne.description, ligne.quantite.toLocaleString("fr-FR"), enEuros(ligne.prix), taux, enEuros(ligne.ht)]);
-        totalHt = arrondir(totalHt + ligne.ht);
-        totalTva = arrondir(totalTva + ligne.tva);
-        tvaParTaux.set(taux, arrondir((tvaParTaux.get(taux) || 0) + ligne.tva));
-      }
-      ajouterRangee(totaux, ["Total HT", enEuros(totalHt)]);
-      for (const [taux, montant] of tvaParTaux) ajouterRangee(totaux, ["TVA " + taux, enEuros(montant)]);
-      ajouterRangee(totaux, ["Total TTC", enEuros(arrondir(totalHt + totalTva))]).className = "ttc";
-    }
-
-    // Remplit aussi le devis si on imprime avec le menu du navigateur ou Ctrl+P
-    window.addEventListener("beforeprint", remplirPdf);
-
-    document.getElementById("creer-pdf").addEventListener("click", function () {
-      const message = document.getElementById("message-pdf");
-      const manque = verifier();
-      if (manque.length) {
-        message.textContent = "Il manque : " + manque.join(", ") + ".";
-        return;
-      }
-      // Un même numéro ne doit pas servir pour deux clients
-      const existant = lireDevis().find((d) => d.numero === texteDe("numero"));
-      if (existant && existant.client !== texteDe("client")) {
-        message.textContent = "Le numéro " + existant.numero + " est déjà pris par le devis de " + existant.client + ". Change le numéro.";
-        return;
-      }
-      const enregistre = enregistrerDevis();
-      message.textContent = "Dans la fenêtre d'impression, choisis « Enregistrer au format PDF ». "
-        + (enregistre ? "Le devis est ajouté à « Mes devis et relances »." : "Attention : le navigateur n'a pas pu l'ajouter à « Mes devis et relances ».");
-      // Refaire le PDF d'un ancien devis ne doit pas faire reculer la numérotation
-      if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
-      // Le titre de la page sert de nom au fichier PDF
-      document.title = ("Devis " + texteDe("numero") + " - " + texteDe("client")).replace(/[\\/:*?"<>|]/g, "-");
-      remplirPdf();
-      window.print();
-    });
-
-    // ---------- MES DEVIS ET RELANCES ----------
-
-    const JOURS_AVANT_RELANCE = 7;
-    const listeDevis = document.getElementById("liste-devis");
-
-    // La liste est gardée sous forme de texte (JSON) dans la mémoire du navigateur
-    function lireDevis() {
-      try {
-        const liste = JSON.parse(lireMemoire("devis"));
-        return Array.isArray(liste) ? liste : [];
-      } catch (erreur) {
-        return [];
-      }
-    }
-
-    // Modifie un devis de la liste, puis met l'affichage à jour
-    function modifierDevis(numero, changement) {
-      const liste = lireDevis();
-      const devis = liste.find((d) => d.numero === numero);
-      if (devis) changement(devis);
-      ecrireMemoire("devis", JSON.stringify(liste));
-      afficherDevis();
-    }
-
-    // Ajoute le devis du formulaire, ou remplace celui qui a le même numéro.
-    // Renvoie false si le navigateur n'a pas pu l'enregistrer
-    function enregistrerDevis() {
-      const travaux = lireLignes();
-      const liste = lireDevis();
-      const ancien = liste.find((d) => d.numero === texteDe("numero"));
-      const devis = {
-        etat: "attente",
-        relances: [],
-        ...ancien,
-        numero: texteDe("numero"),
-        date: texteDe("date"),
-        validite: Number(texteDe("validite")),
-        client: texteDe("client"),
-        email: texteDe("client-email"),
-        telephone: texteDe("client-telephone"),
-        travaux: travaux.map((ligne) => ligne.description).join(", "),
-        ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0))
-      };
-      const texte = JSON.stringify([...liste.filter((d) => d !== ancien), devis]);
-      ecrireMemoire("devis", texte);
-      afficherDevis();
-      return lireMemoire("devis") === texte;
-    }
-
-    // Prévient si le devis du formulaire n'est pas dans la liste, ou s'il a changé depuis son PDF
-    function signalerDevisEnCours() {
-      const ttc = arrondir(lireLignes().reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0));
-      const enregistre = lireDevis().find((d) => d.numero === texteDe("numero") && d.client === texteDe("client"));
-      let texte = "";
-      if (ttc && !enregistre) {
-        texte = "⚠️ Le devis en cours (n° " + texteDe("numero") + ", " + enEuros(ttc)
-          + " TTC) n'est pas encore dans cette liste. Appuie sur « Créer le PDF » pour l'ajouter.";
-      } else if (ttc && enregistre.ttc !== ttc) {
-        texte = "⚠️ Le devis n° " + enregistre.numero + " a changé : " + enEuros(ttc) + " TTC au lieu de "
-          + enEuros(enregistre.ttc) + ". Refais le PDF pour mettre à jour la relance.";
-      }
-      document.getElementById("devis-en-cours").textContent = texte;
-    }
-    document.getElementById("numero").addEventListener("input", signalerDevisEnCours);
-    document.getElementById("client").addEventListener("input", signalerDevisEnCours);
-
-    // Nombre de jours entre deux dates écrites « 2026-12-27 »
-    function joursEntre(debut, fin) {
-      return Math.round((Date.parse(fin) - Date.parse(debut)) / 86400000);
-    }
-
-    function dateFrancaise(date) {
-      return date.split("-").reverse().join("/");
-    }
-
-    // À relancer : en attente, et sans nouvelles depuis 7 jours
-    function aRelancer(devis) {
-      const dernierContact = devis.relances[devis.relances.length - 1] || devis.date;
-      return devis.etat === "attente" && joursEntre(dernierContact, dateDuJour()) >= JOURS_AVANT_RELANCE;
-    }
-
-    function estExpire(devis) {
-      return joursEntre(devis.date, dateDuJour()) > devis.validite;
-    }
-
-    function messageRelance(devis) {
-      return "Bonjour " + devis.client + ",\n\n"
-        + "Je me permets de revenir vers vous au sujet du devis n° " + devis.numero
-        + " du " + dateFrancaise(devis.date) + ", d'un montant de " + enEuros(devis.ttc) + " TTC.\n\n"
-        + (estExpire(devis)
-          ? "Sa durée de validité est dépassée, mais je peux vous l'actualiser si votre projet est toujours d'actualité.\n\n"
-          : "Avez-vous pu en prendre connaissance ? Je reste disponible pour répondre à vos questions.\n\n")
-        + "Cordialement,\n" + [texteDe("ent-nom"), texteDe("ent-telephone"), texteDe("ent-email")].filter(Boolean).join("\n");
-    }
-
-    // Met un numéro français au format international : 06 12… devient 33612…
-    function telephoneInternational(telephone) {
-      return telephone.replace(/\(0\)/g, "").replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "33");
-    }
-
-    // Prépare les liens qui ouvrent l'e-mail, les SMS ou WhatsApp avec le message
-    function preparerLiens(carte, devis) {
-      const texte = encodeURIComponent(carte.querySelector(".relance-texte").value);
-      const telephone = telephoneInternational(devis.telephone);
-      carte.querySelector(".relance-email").href = "mailto:" + encodeURIComponent(devis.email)
-        + "?subject=" + encodeURIComponent("Votre devis n° " + devis.numero) + "&body=" + texte.replace(/%0A/g, "%0D%0A");
-      carte.querySelector(".relance-sms").href = "sms:" + (telephone && "+" + telephone) + "?&body=" + texte;
-      carte.querySelector(".relance-whatsapp").href = "https://wa.me/" + telephone + "?text=" + texte;
-    }
-
-    function creerCarte(devis) {
-      const carte = document.getElementById("modele-devis").content.cloneNode(true).firstElementChild;
-      const trouver = (classe) => carte.querySelector("." + classe);
-
-      trouver("devis-titre").textContent = devis.numero + " – " + devis.client;
-      trouver("devis-infos").textContent = enEuros(devis.ttc) + " TTC, devis du " + dateFrancaise(devis.date)
-        + (devis.relances.length ? ". Relances : " + devis.relances.map(dateFrancaise).join(", ") : "");
-      // Les devis créés avant cet ajout n'ont pas de résumé des travaux
-      trouver("devis-travaux").textContent = devis.travaux ? "Travaux : " + devis.travaux : "";
-      trouver("devis-alerte").textContent = [aRelancer(devis) && "🔔 À relancer",
-        devis.etat === "attente" && estExpire(devis) && "Validité dépassée"].filter(Boolean).join(" – ");
-
-      trouver("devis-etat").value = devis.etat;
-      trouver("devis-etat").addEventListener("change", function (evenement) {
-        modifierDevis(devis.numero, (d) => { d.etat = evenement.target.value; });
-      });
-
-      // On ne relance que les devis en attente
-      trouver("devis-relance").hidden = devis.etat !== "attente";
-      trouver("devis-relance").addEventListener("toggle", function (evenement) {
-        if (!evenement.target.open) return;
-        trouver("relance-texte").value = messageRelance(devis);
-        preparerLiens(carte, devis);
-      });
-      trouver("relance-texte").addEventListener("input", () => preparerLiens(carte, devis));
-      trouver("relance-faite").addEventListener("click", function () {
-        modifierDevis(devis.numero, (d) => { d.relances.push(dateDuJour()); });
-      });
-
-      trouver("devis-supprimer").addEventListener("click", function () {
-        if (!confirm("Supprimer le devis " + devis.numero + " de la liste ? C'est définitif.")) return;
-        ecrireMemoire("devis", JSON.stringify(lireDevis().filter((d) => d.numero !== devis.numero)));
-        afficherDevis();
-      });
-      return carte;
-    }
-
-    // Enlève accents et majuscules, pour que « helene » trouve « Hélène »
-    function simplifier(texte) {
-      return texte.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    }
-
-    // Le devis correspond-il à la recherche et au filtre choisis ?
-    function estVisible(devis) {
-      const contenu = simplifier([devis.numero, devis.client, devis.travaux].join(" "));
-      const mots = simplifier(texteDe("recherche")).split(/\s+/);
-      const filtre = document.getElementById("filtre-etat").value;
-      return mots.every((mot) => contenu.includes(mot))
-        && (filtre === "tous" || (filtre === "relancer" ? aRelancer(devis) : devis.etat === filtre));
-    }
-    document.getElementById("recherche").addEventListener("input", afficherDevis);
-    document.getElementById("filtre-etat").addEventListener("change", afficherDevis);
-
-    // Affiche les devis : ceux à relancer d'abord, puis les plus récents
-    function afficherDevis() {
-      const liste = lireDevis().sort((a, b) => aRelancer(b) - aRelancer(a)
-        || b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
-      const visibles = liste.filter(estVisible);
-      listeDevis.replaceChildren(...visibles.map(creerCarte));
-      document.getElementById("nombre-devis").textContent = !liste.length ? ""
-        : visibles.length ? visibles.length + " devis sur " + liste.length
-        : "Aucun devis ne correspond. Change la recherche ou le filtre.";
-      signalerDevisEnCours();
-      if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant. Remplis un devis et appuie sur « Créer le PDF » : il apparaîtra ici, avec « Relancer le client ».";
-
-      const nombre = liste.filter(aRelancer).length;
-      document.getElementById("lien-suivi").textContent = "📋 Mes devis et relances"
-        + (nombre ? " – 🔔 " + nombre + " à relancer" : "");
-    }
-
-    // Recharge la page : formulaire vide et numéro suivant
-    document.getElementById("nouveau-devis").addEventListener("click", function () {
-      if (confirm("Commencer un nouveau devis ? Le formulaire sera vidé.")) location.reload();
-    });
-
-    afficherDevis();
-
-    // Le devis commence avec une ligne vide
-    ajouterLigne();
-    calculer();
-  </script>
+  <script src="app.js"></script>
 </body>
 </html>

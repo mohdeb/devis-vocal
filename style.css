@@ -1,0 +1,180 @@
+/* ---------- COULEURS ET BASES ---------- */
+:root {
+  --nuit: #14213d;      /* titres et barre du haut */
+  --bleu: #1d4ed8;      /* actions principales */
+  --bleu-pale: #eaf0fe;
+  --orange: #c2410c;    /* alertes et relances */
+  --orange-pale: #fff3e8;
+  --vert: #15803d;
+  --rouge: #b42318;
+  --texte: #1f2937;
+  --gris: #5b6677;
+  --bord: #d5dbe5;
+  --fond: #f4f6fa;
+  --menu: 64px;         /* hauteur du menu en bas, sur téléphone */
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  padding-bottom: calc(var(--menu) + env(safe-area-inset-bottom));
+  background: var(--fond);
+  color: var(--texte);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.5rem; line-height: 1.2; color: var(--nuit); }
+h2 { font-size: 1.125rem; color: var(--nuit); }
+h3 { font-size: 1rem; color: var(--nuit); overflow-wrap: anywhere; }
+a { color: var(--bleu); }
+small { color: var(--gris); font-size: 0.8125rem; font-weight: 400; }
+svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 3px solid #93b4fb; outline-offset: 2px; }
+
+/* ---------- BARRE DU HAUT ET MENU ---------- */
+.barre { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--nuit); }
+.marque { display: flex; align-items: center; gap: 10px; margin-right: auto; color: #fff; font-weight: 700; font-size: 1.0625rem; text-decoration: none; }
+.marque img { border-radius: 8px; }
+.menu {
+  position: fixed; inset: auto 0 0; z-index: 2;
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #fff; border-top: 1px solid var(--bord);
+}
+.menu a {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  height: var(--menu); color: var(--gris); font-size: 0.8125rem; font-weight: 600; text-decoration: none;
+}
+.menu a[aria-current] { color: var(--bleu); }
+.pastille {
+  position: absolute; top: 6px; left: calc(50% + 8px);
+  min-width: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--orange); color: #fff; font-size: 0.75rem; line-height: 20px; text-align: center;
+}
+
+/* ---------- MISE EN PAGE ---------- */
+.vue { display: grid; gap: 20px; max-width: 760px; margin: 0 auto; padding: 20px 16px 24px; }
+.vue > section:not(.carte) { display: grid; gap: 12px; }
+.carte { display: grid; gap: 14px; padding: 16px; background: #fff; border: 1px solid var(--bord); border-radius: 12px; }
+.vue > *, .carte > *, .deux > *, .trois > * { min-width: 0; }
+.entete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.deux { display: grid; gap: 14px; }
+.trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; }
+#lignes, #liste-devis { display: grid; gap: 12px; }
+.aide { color: var(--gris); font-size: 0.875rem; }
+.avis { padding: 12px 14px; border-radius: 10px; background: var(--orange-pale); color: #7c2d12; font-size: 0.9375rem; }
+.avis:empty, .message:empty, .devis-alerte:empty, .devis-travaux:empty { display: none; }
+.avis.bon { background: #e9f7ee; color: #14532d; }
+
+/* ---------- CHAMPS ---------- */
+label { display: block; font-size: 0.875rem; font-weight: 600; }
+input, textarea, select {
+  display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px;
+  border: 1px solid #aab4c4; border-radius: 8px; background: #fff; color: var(--texte);
+  font: inherit; font-size: 1rem; font-weight: 400;
+}
+textarea { resize: vertical; }
+select { padding-right: 6px; }
+.trois input, .trois select { padding-inline: 8px; }
+
+/* ---------- BOUTONS ---------- */
+button, .bouton, summary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; padding: 8px 16px;
+  border: 1px solid var(--bleu); border-radius: 8px; background: #fff; color: var(--bleu);
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+button:hover, .bouton:hover, summary:hover { background: var(--bleu-pale); }
+.principal { background: var(--bleu); color: #fff; }
+.principal:hover { background: #1840b4; }
+.converser { min-height: 52px; border-color: transparent; background: var(--bleu-pale); }
+.converser:hover { background: #dbe6fd; }
+.converser.actif { background: var(--rouge); color: #fff; }
+.discret { min-height: 44px; padding: 6px 4px; border-color: transparent; background: none; color: var(--gris); font-size: 0.875rem; font-weight: 500; }
+.discret:hover { background: none; color: var(--rouge); }
+.discret svg { width: 18px; height: 18px; }
+.clair { min-height: 44px; border-color: #5d6b8a; background: none; color: #fff; }
+.clair:hover { background: #26365c; }
+.ajout { border-style: dashed; }
+
+/* ---------- LIGNES DE TRAVAUX ---------- */
+.message { padding: 12px 14px; border-radius: 8px; background: var(--fond); font-size: 0.9375rem; }
+.message[data-etat="ecoute"] { background: var(--bleu-pale); color: #173a9e; font-weight: 600; }
+.message[data-etat="ecoute"]::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px;
+  border-radius: 50%; background: var(--rouge); animation: ecoute 1.2s infinite;
+}
+.message[data-etat="bon"] { background: #e9f7ee; color: #14532d; }
+.message[data-etat="erreur"] { background: var(--orange-pale); color: #7c2d12; }
+@keyframes ecoute { 50% { opacity: 0.25; } }
+.sous-total, .recap p { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.sous-total { padding-top: 12px; border-top: 1px solid var(--bord); font-size: 0.9375rem; }
+.recap { gap: 6px; }
+
+/* Total et bouton PDF, toujours visibles */
+.action {
+  position: sticky; bottom: calc(var(--menu) + env(safe-area-inset-bottom) + 8px); z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--nuit); color: #d6def0; font-size: 0.8125rem;
+  box-shadow: 0 6px 20px rgb(20 33 61 / 0.25);
+}
+.action strong { display: block; color: #fff; font-size: 1.25rem; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- MES DEVIS ---------- */
+.devis { gap: 10px; }
+.devis .entete { align-items: baseline; }
+.devis-montant { white-space: nowrap; color: var(--nuit); font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.devis-alerte { justify-self: start; padding: 3px 10px; border-radius: 12px; background: var(--orange-pale); color: #9a3412; font-size: 0.875rem; font-weight: 600; }
+.devis-etat { font-weight: 600; }
+.devis[data-etat="accepte"] .devis-etat { border-color: var(--vert); color: var(--vert); }
+.devis[data-etat="refuse"] .devis-etat { border-color: var(--rouge); color: var(--rouge); }
+.devis-supprimer { justify-self: start; }
+.devis-relance summary { display: flex; list-style: none; }
+.devis-relance summary::-webkit-details-marker { display: none; }
+.devis-relance[open] > *:not(summary) { margin-top: 12px; }
+.canaux .bouton { padding-inline: 6px; }
+.relance-faite { width: 100%; }
+
+/* ---------- GRANDS ÉCRANS ---------- */
+@media (min-width: 700px) {
+  body { padding-bottom: 0; }
+  .barre { padding: 0 24px; min-height: 64px; }
+  .menu { position: static; display: flex; gap: 4px; padding: 0; background: none; border: 0; }
+  .menu a { flex-direction: row; gap: 8px; height: 64px; padding: 0 14px; color: #c3cde2; font-size: 0.9375rem; }
+  .menu a:hover { color: #fff; }
+  .menu a[aria-current] { color: #fff; box-shadow: inset 0 -3px #fff; }
+  .pastille { position: static; }
+  .vue { padding-top: 32px; }
+  .carte { padding: 20px; }
+  .deux { grid-template-columns: 1fr 1fr; }
+  .action { bottom: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* ---------- DEVIS PDF ---------- */
+/* Caché à l'écran ; à l'impression, c'est l'inverse : on ne voit que lui */
+#devis-pdf { display: none; }
+@page { size: A4; margin: 15mm; }
+@media print {
+  body { padding: 0; background: #fff; color: #1f2937; font: 10.5pt/1.4 Arial, sans-serif; }
+  body > *:not(#devis-pdf) { display: none !important; }
+  #devis-pdf { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #devis-pdf .texte { white-space: pre-line; overflow-wrap: anywhere; }
+  #devis-pdf .pdf-tete { display: flex; justify-content: space-between; gap: 10mm; padding-bottom: 6mm; border-bottom: 2pt solid #14213d; }
+  #devis-pdf .pdf-tete > div { min-width: 0; }
+  #devis-pdf #pdf-ent-nom { font-size: 15pt; font-weight: 700; color: #14213d; }
+  #devis-pdf .pdf-droite { flex: none; max-width: 75mm; text-align: right; }
+  #devis-pdf h1 { font-size: 17pt; overflow-wrap: anywhere; }
+  #devis-pdf h2 { margin-bottom: 1mm; color: #5b6677; font-size: 9.5pt; }
+  #devis-pdf .colonnes { display: flex; gap: 6mm; margin: 7mm 0; }
+  #devis-pdf .colonnes > div { flex: 1; min-width: 0; padding: 4mm; border-radius: 2mm; background: #f4f6fa; }
+  #devis-pdf table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #devis-pdf th { background: #14213d; color: #fff; font-size: 9.5pt; text-align: left; }
+  #devis-pdf td { border-bottom: 0.5pt solid #d5dbe5; overflow-wrap: anywhere; }
+  #devis-pdf th, #devis-pdf td { padding: 2.4mm 2mm; vertical-align: top; }
+  #devis-pdf .nombre { text-align: right; white-space: nowrap; overflow-wrap: normal; }
+  #devis-pdf tr, #devis-pdf .bloc { break-inside: avoid; }
+  #devis-pdf .totaux { width: 80mm; margin: 6mm 0 8mm auto; }
+  #devis-pdf .ttc td { border: 0; background: #14213d; color: #fff; font-size: 12.5pt; font-weight: 700; }
+  #devis-pdf .signature { min-height: 30mm; margin-top: 7mm; padding: 4mm; border: 0.75pt solid #5b6677; border-radius: 2mm; }
+}

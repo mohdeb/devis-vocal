@@ -1,0 +1,824 @@
+const lignes = document.getElementById("lignes");
+const modele = document.getElementById("modele-ligne");
+
+// Arrondit au centime (toFixed enlève les petites imprécisions de calcul de l'ordinateur)
+function arrondir(montant) {
+  return Math.round(Number((montant * 100).toFixed(4))) / 100;
+}
+
+// Écrit un montant à la française, par exemple 1 080,00 €
+function enEuros(montant) {
+  return montant.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+}
+
+// Additionne toutes les lignes (une case vide compte pour 0)
+function calculer() {
+  let totalHt = 0;
+  let totalTva = 0;
+
+  for (const ligne of lignes.querySelectorAll(".ligne")) {
+    const quantite = Number(ligne.querySelector(".quantite").value);
+    const prix = Number(ligne.querySelector(".prix").value);
+    const taux = Number(ligne.querySelector(".tva").value);
+
+    const ht = arrondir(quantite * prix);
+    ligne.querySelector(".total-ligne").textContent = enEuros(ht);
+    totalHt = arrondir(totalHt + ht);
+    totalTva = arrondir(totalTva + arrondir(ht * taux / 100));
+  }
+
+  document.getElementById("total-ht").textContent = enEuros(totalHt);
+  document.getElementById("total-tva").textContent = enEuros(totalTva);
+  document.getElementById("total-ttc").textContent = enEuros(arrondir(totalHt + totalTva));
+  signalerDevisEnCours();
+}
+
+// Recopie le modèle pour créer une nouvelle ligne vide, puis la numérote
+function ajouterLigne() {
+  lignes.append(modele.content.cloneNode(true));
+  numeroterLignes();
+  return lignes.lastElementChild;
+}
+
+// Écrit « Ligne 1 », « Ligne 2 »… dans l'ordre
+function numeroterLignes() {
+  [...lignes.children].forEach(function (ligne, index) {
+    ligne.querySelector(".titre-ligne").textContent = "Ligne " + (index + 1);
+  });
+}
+
+// Supprime une ligne, en demandant confirmation si elle est remplie
+function supprimerLigne(ligne) {
+  const remplie = [...ligne.querySelectorAll("input")].some((zone) => zone.value);
+  if (remplie && !confirm("Supprimer « " + ligne.querySelector(".titre-ligne").textContent + " » ?")) return;
+  if (session && session.ligne === ligne) arreterConversation();
+  ligne.remove();
+  if (!lignes.children.length) ajouterLigne(); // il reste toujours au moins une ligne
+  numeroterLignes();
+  calculer();
+}
+
+// Au clic : ajoute une ligne et place le curseur dans sa description
+document.getElementById("ajouter-ligne").addEventListener("click", function () {
+  ajouterLigne().querySelector(".description").focus();
+});
+
+// Refait le calcul à chaque changement, dans n'importe quelle ligne
+lignes.addEventListener("input", calculer);
+
+// ---------- VOIX ----------
+
+// Les nombres écrits en lettres : « vingt-cinq » doit donner 25
+const NOMBRES = {
+  "zéro": 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8,
+  neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
+  vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60,
+  cent: 100, cents: 100, mille: 1000
+};
+
+// Les « motifs » décrivent la forme des mots à chercher dans la phrase
+const MOT = "(?:" + Object.keys(NOMBRES).sort((a, b) => b.length - a.length).join("|") + ")(?![\\p{L}])";
+const MOTS = MOT + "(?:[\\s-]+(?:et[\\s-]+)?" + MOT + ")*";
+const CHIFFRES = "\\d{1,3}(?:\\s\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?";
+const NOMBRE = "(?<![\\p{L}\\d.,])(" + CHIFFRES + "|" + MOTS + "(?:\\s+virgule\\s+" + MOTS + ")?)";
+const UNITE = "(m(?:ètres?)?\\s?(?:²|2|(?:au )?carrés?)|m(?:ètres?)?\\s?(?:³|3|cubes?)|m(?:ètres?)? linéaires?|mètres?|ml|m|heures?|h|jours?|kg|kilos?|litres?)(?![\\p{L}\\d])";
+const EURO = "(?:€|euros?(?!\\p{L}))";
+
+function motif(texte) {
+  return new RegExp(texte, "iu");
+}
+
+// Transforme « 1 200,50 » ou « vingt-cinq » en vrai nombre
+function lireNombre(texte) {
+  if (/\d/.test(texte)) {
+    return Number(texte.replace(/\s/g, "").replace(",", "."));
+  }
+  const [entier, decimales] = texte.toLowerCase().split(/\s+virgule\s+/);
+  let total = 0;
+  let partie = 0;
+  for (const mot of entier.split(/[\s-]+/)) {
+    if (mot === "et") continue;
+    const valeur = NOMBRES[mot];
+    if (valeur === 1000) {
+      total += (partie || 1) * 1000;
+      partie = 0;
+    } else if (valeur === 100) {
+      partie = (partie || 1) * 100;
+    } else if (valeur === 20 && partie % 100 === 4) {
+      partie += 76; // quatre-vingts
+    } else {
+      partie += valeur;
+    }
+  }
+  total += partie;
+  return decimales ? Number(total + "." + lireNombre(decimales)) : total;
+}
+
+// L'outil de reconnaissance vocale du navigateur (absent de certains navigateurs)
+const Reconnaissance = window.SpeechRecognition || window.webkitSpeechRecognition;
+let session = null; // la conversation en cours, s'il y en a une
+
+const ERREURS = {
+  "not-allowed": "Le micro est bloqué. Autorisez-le dans les réglages du site, puis réessayez.",
+  "service-not-allowed": "L'écoute est bloquée sur cet appareil ou ce navigateur.",
+  "audio-capture": "Aucun micro trouvé.",
+  "network": "L'assistant a besoin d'Internet. Vérifiez votre connexion."
+};
+
+// Écoute une phrase. Le navigateur propose parfois plusieurs versions de ce qu'il a entendu
+function ecouter() {
+  return new Promise(function (fini) {
+    const reponse = { phrases: [], erreur: "" };
+    const reco = new Reconnaissance();
+    reco.lang = "fr-FR";
+    reco.maxAlternatives = 5;
+    reco.onresult = function (evenement) {
+      reponse.phrases = Array.from(evenement.results[0], (version) => version.transcript);
+    };
+    reco.onerror = function (evenement) {
+      reponse.erreur = ERREURS[evenement.error] || "";
+    };
+    reco.onend = function () {
+      fini(reponse);
+    };
+    session.reco = reco;
+    reco.start();
+  });
+}
+
+// Les phrases enregistrées avec la voix de Pierre, dans le dossier « audio »
+const PRESENTATION = "Bonjour, je suis votre assistant pour les devis.";
+const FIN = "C'est noté. Vérifiez bien la ligne et le total.";
+const ENREGISTREMENTS = {
+  [PRESENTATION]: "presentation",
+  "Quelle est la description ?": "description",
+  "Je n'ai pas compris. Dites par exemple : peinture mur.": "description-aide",
+  "Quelle quantité ?": "quantite",
+  "Je n'ai pas compris. Dites un nombre, par exemple : 50 mètres carrés.": "quantite-aide",
+  "Quel est le prix unitaire hors taxes ?": "prix",
+  "Je n'ai pas compris. Dites un prix hors taxes, par exemple : 25 euros.": "prix-aide",
+  "Quel est le pourcentage de TVA ?": "tva",
+  "Je n'ai pas compris. Vous pouvez dire : 20, 10, 5 virgule 5, ou pas de TVA.": "tva-aide",
+  [FIN]: "fin"
+};
+const lecteur = new Audio();
+
+// Joue une phrase enregistrée. Renvoie false si elle n'existe pas ou ne peut pas être lue
+function jouerEnregistrement(texte) {
+  const fichier = ENREGISTREMENTS[texte];
+  if (!fichier || choixVoix.value !== "pierre") return Promise.resolve(false);
+  return new Promise(function (fini) {
+    lecteur.onended = lecteur.onpause = () => fini(true);
+    lecteur.onerror = () => fini(false);
+    lecteur.src = "audio/" + fichier + ".mp3";
+    // « AbortError » : lecture interrompue exprès, il ne faut pas la remplacer
+    lecteur.play().catch((erreur) => fini(erreur.name === "AbortError"));
+  });
+}
+
+// Les voix françaises installées sur l'appareil. Le navigateur n'indique pas si une voix est
+// masculine : on reconnaît les prénoms connus, sinon on propose chaque voix en plus grave
+const VOIX_HOMME = /\b(paul|henri|claude|thomas|nicolas|jacques|rémy|remy|guillaume|antoine|male|homme)\b|fr-fr-x-fr[bd]/i;
+const choixVoix = document.getElementById("choix-voix");
+
+function voixFrancaises() {
+  if (!window.speechSynthesis) return [];
+  const vues = new Set();
+  return speechSynthesis.getVoices().filter(function (voix) {
+    const nouvelle = /^fr/i.test(voix.lang) && !vues.has(voix.voiceURI);
+    vues.add(voix.voiceURI);
+    return nouvelle;
+  });
+}
+
+const estHomme = (voix) => VOIX_HOMME.test(voix.name + " " + voix.voiceURI);
+
+// Remplit la liste : Pierre d'abord, puis les voix de l'appareil
+function listerVoix() {
+  const voix = voixFrancaises();
+  choixVoix.replaceChildren(new Option("Pierre (homme)", "pierre"));
+  voix.forEach(function (v, index) {
+    const nom = "Voix " + (index + 1) + " – " + v.name.replace(/^Microsoft | - French.*$/g, "") + (estHomme(v) ? " (homme)" : "");
+    choixVoix.add(new Option(nom, "normal|" + v.voiceURI));
+    if (!estHomme(v)) choixVoix.add(new Option(nom + ", plus grave", "grave|" + v.voiceURI));
+  });
+  if (!voix.length) choixVoix.add(new Option("Voix de l'appareil, plus grave", "grave|"));
+
+  choixVoix.value = lireMemoire("voix-assistant") || "pierre";
+  if (choixVoix.selectedIndex < 0) choixVoix.value = "pierre"; // la voix choisie n'existe plus
+}
+
+// Applique la voix choisie à une phrase. Si Pierre ne peut pas être lu,
+// on le remplace par une voix d'homme de l'appareil, ou par une voix plus grave
+function reglerVoix(phrase) {
+  const voixAppareil = voixFrancaises();
+  const homme = voixAppareil.find(estHomme);
+  const choix = choixVoix.value !== "pierre" ? choixVoix.value : homme ? "normal|" + homme.voiceURI : "grave|";
+  const [ton, ...adresse] = choix.split("|");
+  const voix = voixAppareil.find((v) => v.voiceURI === adresse.join("|"));
+  phrase.lang = voix ? voix.lang.replace("_", "-") : "fr-FR";
+  if (voix) phrase.voice = voix;
+  phrase.pitch = ton === "grave" ? 0.6 : 1;
+}
+
+choixVoix.addEventListener("change", () => ecrireMemoire("voix-assistant", choixVoix.value));
+document.getElementById("ecouter-voix").addEventListener("click", async function () {
+  if (session) return; // ne coupe pas une conversation
+  if (await jouerEnregistrement(PRESENTATION) || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const essai = new SpeechSynthesisUtterance(PRESENTATION);
+  reglerVoix(essai);
+  speechSynthesis.speak(essai);
+});
+
+// Certains navigateurs chargent leurs voix un peu après l'ouverture de la page
+listerVoix();
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = listerVoix;
+
+// Affiche un message dans une ligne. L'état (parle, ecoute, bon, erreur) change sa couleur
+function afficherMessage(message, texte, etat) {
+  message.textContent = texte;
+  message.dataset.etat = etat;
+}
+
+// Dit un texte à voix haute, et attend la fin pour que le micro n'entende pas l'assistant
+async function parler(texte) {
+  if (await jouerEnregistrement(texte) || session.arretee) return;
+  await new Promise(function (fini) {
+    if (!window.speechSynthesis) return fini();
+    const voix = new SpeechSynthesisUtterance(texte);
+    reglerVoix(voix);
+    // Sécurité : si le navigateur ne signale pas la fin, on continue quand même
+    const secours = setTimeout(function () {
+      speechSynthesis.cancel();
+      fini();
+    }, 4000 + texte.length * 120);
+    voix.onend = voix.onerror = function () {
+      clearTimeout(secours);
+      fini();
+    };
+    session.voix = voix;
+    speechSynthesis.speak(voix);
+  });
+}
+
+function arreterConversation() {
+  session.arretee = true;
+  if (session.reco) session.reco.stop();
+  lecteur.pause();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+
+// Démarre une conversation ; un nouvel appui l'arrête
+async function lancer(ligne, bouton, travail) {
+  const message = ligne.querySelector(".message");
+  if (!Reconnaissance) {
+    afficherMessage(message, "La voix ne marche pas dans ce navigateur. Essayez avec Chrome.", "erreur");
+    return;
+  }
+  if (session) {
+    arreterConversation();
+    return;
+  }
+
+  const libelle = bouton.querySelector("span");
+  const texteBouton = libelle.textContent;
+  session = { ligne, arretee: false };
+  libelle.textContent = "Arrêter";
+  bouton.classList.add("actif");
+  try {
+    await travail(ligne, message);
+  } catch (erreur) {
+    afficherMessage(message, "La voix n'a pas marché. Réessayez.", "erreur");
+  } finally {
+    session = null;
+    libelle.textContent = texteBouton;
+    bouton.classList.remove("actif");
+  }
+}
+
+// Écrit l'unité proprement : « M carrés », « m 2 » ou « mètres carrés » deviennent m²
+function uniteCourte(unite) {
+  const texte = unite.toLowerCase();
+  if (/^m.*(²|2|carré)/.test(texte)) return "m²";
+  if (/^m.*(³|3|cube)/.test(texte)) return "m³";
+  if (/^m.*linéaire|^ml$/.test(texte)) return "ml";
+  if (/^m/.test(texte)) return "m";
+  return texte;
+}
+
+// Cherche un nombre dans une réponse courte : « à 25 € », « 2 et demi »
+function nombreDans(phrase) {
+  const texte = phrase.replace(/(\d) virgule (\d)/gi, "$1,$2").replace(/(\d) et demie?/gi, "$1,5");
+  const trouve = texte.match(motif(NOMBRE));
+  return trouve ? lireNombre(trouve[1]) : undefined;
+}
+
+// Lit un prix hors taxes, avec les centimes éventuels : « 45 euros 50 ».
+// Un prix TTC est refusé : la case attend un prix HT
+function prixDans(phrase) {
+  if (/TTC|toutes taxes/i.test(phrase)) return undefined;
+  const prix = nombreDans(phrase);
+  const centimes = phrase.match(motif(NOMBRE + "\\s*" + EURO + "\\s*(?:et\\s+)?(\\d{1,2})(?![\\d.,])"));
+  return centimes && Number.isInteger(prix) ? Number(prix + "." + centimes[2].padStart(2, "0")) : prix;
+}
+
+// Les questions de l'assistant, dans l'ordre.
+// « noter » remplit la case et renvoie true si la réponse est comprise
+const QUESTIONS = [
+  {
+    question: "Quelle est la description ?",
+    aide: "Dites par exemple : peinture mur.",
+    noter(ligne, phrase) {
+      const texte = phrase.trim().replace(/[.,;:]+$/, "");
+      if (!texte) return false;
+      ligne.querySelector(".description").value = texte[0].toUpperCase() + texte.slice(1);
+      return true;
+    }
+  },
+  {
+    question: "Quelle quantité ?",
+    aide: "Dites un nombre, par exemple : 50 mètres carrés.",
+    noter(ligne, phrase) {
+      const nombre = nombreDans(phrase);
+      if (!nombre) return false;
+      ligne.querySelector(".quantite").value = nombre;
+      const unite = phrase.match(motif(NOMBRE + "\\s*(?:et demie?\\s*)?" + UNITE));
+      if (unite) ligne.querySelector(".description").value += " (" + uniteCourte(unite[2]) + ")";
+      return true;
+    }
+  },
+  {
+    question: "Quel est le prix unitaire hors taxes ?",
+    aide: "Dites un prix hors taxes, par exemple : 25 euros.",
+    noter(ligne, phrase) {
+      const prix = prixDans(phrase);
+      if (!prix) return false;
+      ligne.querySelector(".prix").value = prix;
+      return true;
+    }
+  },
+  {
+    question: "Quel est le pourcentage de TVA ?",
+    aide: "Vous pouvez dire : 20, 10, 5 virgule 5, ou pas de TVA.",
+    noter(ligne, phrase) {
+      const sansTva = motif("(?<!\\p{L})(?:pas|sans|aucune|non)(?!\\p{L})").test(phrase);
+      const taux = sansTva ? 0 : nombreDans(phrase);
+      const choix = [...ligne.querySelector(".tva").options].find((option) => Number(option.value) === taux);
+      if (!choix) return false;
+      choix.selected = true;
+      return true;
+    }
+  }
+];
+
+// La conversation : l'assistant pose une question, écoute, remplit, puis passe à la suivante
+async function converser(ligne, message) {
+  for (const { question, aide, noter } of QUESTIONS) {
+    let compris = false;
+
+    for (let essai = 1; essai <= 3 && !compris; essai++) {
+      const texte = essai === 1 ? question : "Je n'ai pas compris. " + aide;
+      afficherMessage(message, texte, "parle");
+      await parler(texte);
+      if (session.arretee) break;
+
+      afficherMessage(message, texte + " Je vous écoute…", "ecoute");
+      const { phrases, erreur } = await ecouter();
+      if (session.arretee) break;
+      if (erreur) {
+        afficherMessage(message, erreur, "erreur");
+        return;
+      }
+      // On garde la première version qui a du sens
+      compris = phrases.some((phrase) => noter(ligne, phrase));
+      calculer();
+    }
+
+    if (!compris) {
+      if (session.arretee) afficherMessage(message, "Conversation arrêtée. Les réponses déjà données sont gardées.", "parle");
+      else afficherMessage(message, "Je n'ai pas compris. Terminez la ligne au clavier, ou recommencez.", "erreur");
+      return;
+    }
+  }
+
+  const ht = arrondir(Number(ligne.querySelector(".quantite").value) * Number(ligne.querySelector(".prix").value));
+  const ttc = arrondir(ht + arrondir(ht * Number(ligne.querySelector(".tva").value) / 100));
+  const bilan = "C'est noté. Total de la ligne : " + enEuros(ttc) + " toutes taxes comprises. Vérifiez la ligne.";
+  afficherMessage(message, bilan, "bon");
+  // Pierre ne peut pas lire le montant, qui change à chaque fois : il reste affiché
+  await parler(choixVoix.value === "pierre" ? FIN : bilan);
+}
+
+lignes.addEventListener("click", function (evenement) {
+  const bouton = evenement.target.closest("button"); // même si on touche l'icône du bouton
+  if (!bouton) return;
+  const ligne = bouton.closest(".ligne");
+  if (bouton.matches(".converser")) lancer(ligne, bouton, converser);
+  if (bouton.matches(".supprimer-ligne")) supprimerLigne(ligne);
+});
+
+// ---------- PDF ----------
+
+// Raccourci : le texte d'une case, sans espaces inutiles
+function texteDe(id) {
+  return document.getElementById(id).value.trim();
+}
+
+// La mémoire du navigateur (localStorage). Si elle est bloquée, la page marche quand même
+function lireMemoire(cle) {
+  try { return localStorage.getItem(cle); } catch (erreur) { return null; }
+}
+function ecrireMemoire(cle, valeur) {
+  try { localStorage.setItem(cle, valeur); } catch (erreur) { /* rien à faire */ }
+}
+
+// Avant, le téléphone et l'e-mail étaient dans une seule case : on les sépare une fois
+const ancienContact = lireMemoire("ent-contact");
+if (ancienContact && lireMemoire("ent-telephone") === null && lireMemoire("ent-email") === null) {
+  const email = (ancienContact.match(/[^\s,;/]+@[^\s,;/]+/) || [""])[0];
+  ecrireMemoire("ent-email", email);
+  ecrireMemoire("ent-telephone", ancienContact.replace(email, "").replace(/^[\s,;/-]+|[\s,;/-]+$/g, ""));
+}
+
+// Retrouve les informations de l'entreprise, puis les garde à chaque changement
+const entreprise = document.getElementById("entreprise");
+for (const zone of entreprise.querySelectorAll("input, textarea")) {
+  const valeur = lireMemoire(zone.id);
+  if (valeur !== null) zone.value = valeur;
+  zone.addEventListener("input", function () {
+    ecrireMemoire(zone.id, zone.value);
+  });
+}
+
+// Rappelle de remplir l'entreprise tant que son nom manque
+function rappelerEntreprise() {
+  document.getElementById("rappel-entreprise").hidden = Boolean(texteDe("ent-nom"));
+}
+entreprise.addEventListener("input", rappelerEntreprise);
+rappelerEntreprise();
+
+// Date du jour, et numéro qui suit celui du dernier PDF : 2026-001, 2026-002…
+function dateDuJour() {
+  const jour = new Date();
+  return [jour.getFullYear(), jour.getMonth() + 1, jour.getDate()]
+    .map((nombre) => String(nombre).padStart(2, "0")).join("-");
+}
+const annee = new Date().getFullYear();
+const dernier = (lireMemoire("dernier-numero") || "").match(/^(\d{4})-(\d+)$/);
+const suivant = dernier && Number(dernier[1]) === annee ? Number(dernier[2]) + 1 : 1;
+document.getElementById("numero").value = annee + "-" + String(suivant).padStart(3, "0");
+document.getElementById("date").value = dateDuJour();
+
+// Lit les lignes, sans celles qui sont entièrement vides
+function lireLignes() {
+  return [...lignes.querySelectorAll(".ligne")].map(function (ligne, index) {
+    const quantite = Number(ligne.querySelector(".quantite").value);
+    const prix = Number(ligne.querySelector(".prix").value);
+    const taux = Number(ligne.querySelector(".tva").value);
+    const ht = arrondir(quantite * prix);
+    return {
+      numero: index + 1,
+      description: ligne.querySelector(".description").value.trim(),
+      quantite, prix, taux, ht,
+      tva: arrondir(ht * taux / 100)
+    };
+  }).filter((ligne) => ligne.description || ligne.quantite || ligne.prix);
+}
+
+// Liste ce qui manque avant de créer le PDF
+function verifier() {
+  const manque = [];
+  if (!texteDe("ent-nom")) manque.push("le nom de l'entreprise");
+  if (!texteDe("ent-adresse")) manque.push("l'adresse de l'entreprise");
+  if (!/^\d{14}$/.test(texteDe("ent-siret").replace(/\s/g, ""))) manque.push("le SIRET (14 chiffres)");
+  if (manque.length) manque[manque.length - 1] += " (à compléter dans l'écran Entreprise)";
+  if (!texteDe("numero")) manque.push("le numéro du devis");
+  if (!texteDe("date")) manque.push("la date");
+  if (!(Number(texteDe("validite")) > 0)) manque.push("la durée de validité");
+  if (!texteDe("client")) manque.push("le nom du client");
+  if (!texteDe("client-adresse") && !texteDe("chantier")) manque.push("l'adresse du client ou des travaux");
+
+  const travaux = lireLignes();
+  if (!travaux.length) manque.push("au moins une ligne de travaux");
+  for (const ligne of travaux) {
+    if (!ligne.description || !(ligne.quantite > 0) || !(ligne.prix > 0)) manque.push("la ligne " + ligne.numero + " (incomplète)");
+  }
+  return manque;
+}
+
+// Ajoute une rangée à un tableau ; toutes les cases sauf la première sont des nombres
+function ajouterRangee(tableau, cases) {
+  const rangee = tableau.insertRow();
+  cases.forEach(function (texte, index) {
+    const cellule = rangee.insertCell();
+    cellule.textContent = texte;
+    if (index > 0) cellule.className = "nombre";
+  });
+  return rangee;
+}
+
+// Recopie le formulaire dans le devis imprimable
+function remplirPdf() {
+  const ecrire = (id, texte) => { document.getElementById(id).textContent = texte; };
+  const [a, m, j] = texteDe("date").split("-");
+  const assurance = texteDe("ent-assurance");
+
+  ecrire("pdf-ent-nom", texteDe("ent-nom"));
+  ecrire("pdf-ent-infos", [texteDe("ent-adresse"), "SIRET : " + texteDe("ent-siret"),
+    texteDe("ent-telephone") && "Tél. : " + texteDe("ent-telephone"), texteDe("ent-email") && "E-mail : " + texteDe("ent-email")]
+    .filter(Boolean).join("\n"));
+  ecrire("pdf-titre", "Devis n° " + texteDe("numero"));
+  ecrire("pdf-dates", "Date : " + j + "/" + m + "/" + a + "\nValable " + texteDe("validite") + " jours");
+  ecrire("pdf-client", texteDe("client") + "\n" + texteDe("client-adresse"));
+  ecrire("pdf-chantier", texteDe("chantier") || texteDe("client-adresse"));
+  ecrire("pdf-mentions", [assurance && "Assurance décennale : " + assurance, texteDe("ent-mentions")]
+    .filter(Boolean).join("\n"));
+
+  const tableau = document.getElementById("pdf-lignes");
+  const totaux = document.getElementById("pdf-totaux");
+  tableau.textContent = "";
+  totaux.textContent = "";
+
+  let totalHt = 0;
+  let totalTva = 0;
+  const tvaParTaux = new Map(); // une rangée de TVA pour chaque taux utilisé
+  for (const ligne of lireLignes()) {
+    const taux = ligne.taux.toLocaleString("fr-FR") + " %";
+    ajouterRangee(tableau, [ligne.description, ligne.quantite.toLocaleString("fr-FR"), enEuros(ligne.prix), taux, enEuros(ligne.ht)]);
+    totalHt = arrondir(totalHt + ligne.ht);
+    totalTva = arrondir(totalTva + ligne.tva);
+    tvaParTaux.set(taux, arrondir((tvaParTaux.get(taux) || 0) + ligne.tva));
+  }
+  ajouterRangee(totaux, ["Total HT", enEuros(totalHt)]);
+  for (const [taux, montant] of tvaParTaux) ajouterRangee(totaux, ["TVA " + taux, enEuros(montant)]);
+  ajouterRangee(totaux, ["Total TTC", enEuros(arrondir(totalHt + totalTva))]).className = "ttc";
+}
+
+// Remplit aussi le devis si on imprime avec le menu du navigateur ou Ctrl+P
+window.addEventListener("beforeprint", remplirPdf);
+
+document.getElementById("creer-pdf").addEventListener("click", function () {
+  const message = document.getElementById("message-pdf");
+  const manque = verifier();
+  message.classList.remove("bon");
+  if (manque.length) {
+    message.textContent = "Il manque : " + manque.join(", ") + ".";
+    message.scrollIntoView({ block: "center" });
+    return;
+  }
+  // Un même numéro ne doit pas servir pour deux clients
+  const existant = lireDevis().find((d) => d.numero === texteDe("numero"));
+  if (existant && existant.client !== texteDe("client")) {
+    message.textContent = "Le numéro " + existant.numero + " est déjà pris par le devis de " + existant.client + ". Changez le numéro.";
+    message.scrollIntoView({ block: "center" });
+    return;
+  }
+  const enregistre = enregistrerDevis();
+  message.classList.toggle("bon", enregistre);
+  message.textContent = "Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ». "
+    + (enregistre ? "Le devis est ajouté à « Mes devis »." : "Attention : le navigateur n'a pas pu l'ajouter à « Mes devis ».");
+  // Refaire le PDF d'un ancien devis ne doit pas faire reculer la numérotation
+  if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
+  // Le titre de la page sert de nom au fichier PDF
+  document.title = ("Devis " + texteDe("numero") + " - " + texteDe("client")).replace(/[\\/:*?"<>|]/g, "-");
+  remplirPdf();
+  window.print();
+});
+
+// ---------- MES DEVIS ET RELANCES ----------
+
+const JOURS_AVANT_RELANCE = 7;
+const listeDevis = document.getElementById("liste-devis");
+
+// La liste est gardée sous forme de texte (JSON) dans la mémoire du navigateur
+function lireDevis() {
+  try {
+    const liste = JSON.parse(lireMemoire("devis"));
+    return Array.isArray(liste) ? liste : [];
+  } catch (erreur) {
+    return [];
+  }
+}
+
+// Modifie un devis de la liste, puis met l'affichage à jour
+function modifierDevis(numero, changement) {
+  const liste = lireDevis();
+  const devis = liste.find((d) => d.numero === numero);
+  if (devis) changement(devis);
+  ecrireMemoire("devis", JSON.stringify(liste));
+  afficherDevis();
+}
+
+// Ajoute le devis du formulaire, ou remplace celui qui a le même numéro.
+// Renvoie false si le navigateur n'a pas pu l'enregistrer
+function enregistrerDevis() {
+  const travaux = lireLignes();
+  const liste = lireDevis();
+  const ancien = liste.find((d) => d.numero === texteDe("numero"));
+  const devis = {
+    etat: "attente",
+    relances: [],
+    ...ancien,
+    numero: texteDe("numero"),
+    date: texteDe("date"),
+    validite: Number(texteDe("validite")),
+    client: texteDe("client"),
+    email: texteDe("client-email"),
+    telephone: texteDe("client-telephone"),
+    travaux: travaux.map((ligne) => ligne.description).join(", "),
+    ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0))
+  };
+  const texte = JSON.stringify([...liste.filter((d) => d !== ancien), devis]);
+  ecrireMemoire("devis", texte);
+  afficherDevis();
+  return lireMemoire("devis") === texte;
+}
+
+// Prévient si le devis du formulaire n'est pas dans la liste, ou s'il a changé depuis son PDF
+function signalerDevisEnCours() {
+  const ttc = arrondir(lireLignes().reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0));
+  const enregistre = lireDevis().find((d) => d.numero === texteDe("numero") && d.client === texteDe("client"));
+  let texte = "";
+  if (ttc && !enregistre) {
+    texte = "Le devis en cours (n° " + texteDe("numero") + ", " + enEuros(ttc)
+      + " TTC) n'est pas encore dans cette liste. Créez son PDF pour l'ajouter.";
+  } else if (ttc && enregistre.ttc !== ttc) {
+    texte = "Le devis n° " + enregistre.numero + " a changé : " + enEuros(ttc) + " TTC au lieu de "
+      + enEuros(enregistre.ttc) + ". Refaites le PDF pour mettre à jour la relance.";
+  }
+  document.getElementById("devis-en-cours").textContent = texte;
+}
+document.getElementById("numero").addEventListener("input", signalerDevisEnCours);
+document.getElementById("client").addEventListener("input", signalerDevisEnCours);
+
+// Nombre de jours entre deux dates écrites « 2026-12-27 »
+function joursEntre(debut, fin) {
+  return Math.round((Date.parse(fin) - Date.parse(debut)) / 86400000);
+}
+
+function dateFrancaise(date) {
+  return date.split("-").reverse().join("/");
+}
+
+// À relancer : en attente, et sans nouvelles depuis 7 jours
+function aRelancer(devis) {
+  const dernierContact = devis.relances[devis.relances.length - 1] || devis.date;
+  return devis.etat === "attente" && joursEntre(dernierContact, dateDuJour()) >= JOURS_AVANT_RELANCE;
+}
+
+function estExpire(devis) {
+  return joursEntre(devis.date, dateDuJour()) > devis.validite;
+}
+
+function messageRelance(devis) {
+  return "Bonjour " + devis.client + ",\n\n"
+    + "Je me permets de revenir vers vous au sujet du devis n° " + devis.numero
+    + " du " + dateFrancaise(devis.date) + ", d'un montant de " + enEuros(devis.ttc) + " TTC.\n\n"
+    + (estExpire(devis)
+      ? "Sa durée de validité est dépassée, mais je peux vous l'actualiser si votre projet est toujours d'actualité.\n\n"
+      : "Avez-vous pu en prendre connaissance ? Je reste disponible pour répondre à vos questions.\n\n")
+    + "Cordialement,\n" + [texteDe("ent-nom"), texteDe("ent-telephone"), texteDe("ent-email")].filter(Boolean).join("\n");
+}
+
+// Met un numéro français au format international : 06 12… devient 33612…
+function telephoneInternational(telephone) {
+  return telephone.replace(/\(0\)/g, "").replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "33");
+}
+
+// Prépare les liens qui ouvrent l'e-mail, les SMS ou WhatsApp avec le message
+function preparerLiens(carte, devis) {
+  const texte = encodeURIComponent(carte.querySelector(".relance-texte").value);
+  const telephone = telephoneInternational(devis.telephone);
+  carte.querySelector(".relance-email").href = "mailto:" + encodeURIComponent(devis.email)
+    + "?subject=" + encodeURIComponent("Votre devis n° " + devis.numero) + "&body=" + texte.replace(/%0A/g, "%0D%0A");
+  carte.querySelector(".relance-sms").href = "sms:" + (telephone && "+" + telephone) + "?&body=" + texte;
+  carte.querySelector(".relance-whatsapp").href = "https://wa.me/" + telephone + "?text=" + texte;
+}
+
+function creerCarte(devis) {
+  const carte = document.getElementById("modele-devis").content.cloneNode(true).firstElementChild;
+  const trouver = (classe) => carte.querySelector("." + classe);
+
+  carte.dataset.etat = devis.etat;
+  trouver("devis-titre").textContent = devis.client;
+  trouver("devis-montant").textContent = enEuros(devis.ttc);
+  trouver("devis-infos").textContent = "Devis n° " + devis.numero + " du " + dateFrancaise(devis.date) + ", montant TTC"
+    + (devis.relances.length ? ". Relancé le " + devis.relances.map(dateFrancaise).join(", ") : "");
+  // Les devis créés avant cet ajout n'ont pas de résumé des travaux
+  trouver("devis-travaux").textContent = devis.travaux ? "Travaux : " + devis.travaux : "";
+  trouver("devis-alerte").textContent = [aRelancer(devis) && "À relancer",
+    devis.etat === "attente" && estExpire(devis) && "Validité dépassée"].filter(Boolean).join(" – ");
+
+  trouver("devis-etat").value = devis.etat;
+  trouver("devis-etat").addEventListener("change", function (evenement) {
+    modifierDevis(devis.numero, (d) => { d.etat = evenement.target.value; });
+  });
+
+  // On ne relance que les devis en attente
+  trouver("devis-relance").hidden = devis.etat !== "attente";
+  trouver("devis-relance").addEventListener("toggle", function (evenement) {
+    if (!evenement.target.open) return;
+    trouver("relance-texte").value = messageRelance(devis);
+    preparerLiens(carte, devis);
+  });
+  trouver("relance-texte").addEventListener("input", () => preparerLiens(carte, devis));
+  trouver("relance-faite").addEventListener("click", function () {
+    modifierDevis(devis.numero, (d) => { d.relances.push(dateDuJour()); });
+  });
+
+  trouver("devis-supprimer").addEventListener("click", function () {
+    if (!confirm("Supprimer le devis " + devis.numero + " de la liste ? C'est définitif.")) return;
+    ecrireMemoire("devis", JSON.stringify(lireDevis().filter((d) => d.numero !== devis.numero)));
+    afficherDevis();
+  });
+  return carte;
+}
+
+// Enlève accents et majuscules, pour que « helene » trouve « Hélène »
+function simplifier(texte) {
+  return texte.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+// Le devis correspond-il à la recherche et au filtre choisis ?
+function estVisible(devis) {
+  const contenu = simplifier([devis.numero, devis.client, devis.travaux].join(" "));
+  const mots = simplifier(texteDe("recherche")).split(/\s+/);
+  const filtre = document.getElementById("filtre-etat").value;
+  return mots.every((mot) => contenu.includes(mot))
+    && (filtre === "tous" || (filtre === "relancer" ? aRelancer(devis) : devis.etat === filtre));
+}
+document.getElementById("recherche").addEventListener("input", afficherDevis);
+document.getElementById("filtre-etat").addEventListener("change", afficherDevis);
+
+// Affiche les devis : ceux à relancer d'abord, puis les plus récents
+function afficherDevis() {
+  const liste = lireDevis().sort((a, b) => aRelancer(b) - aRelancer(a)
+    || b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
+  const visibles = liste.filter(estVisible);
+  listeDevis.replaceChildren(...visibles.map(creerCarte));
+  document.getElementById("nombre-devis").textContent = !liste.length ? ""
+    : visibles.length ? visibles.length + " devis sur " + liste.length
+    : "Aucun devis ne correspond. Changez la recherche ou le filtre.";
+  signalerDevisEnCours();
+  if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant. Créez le PDF d'un devis : il apparaîtra ici, prêt à être relancé.";
+
+  const nombre = liste.filter(aRelancer).length;
+  const pastille = document.getElementById("nombre-relances");
+  pastille.textContent = nombre;
+  pastille.hidden = nombre === 0;
+  pastille.setAttribute("aria-label", nombre + " à relancer");
+}
+
+// Recharge la page : formulaire vide et numéro suivant
+document.getElementById("nouveau-devis").addEventListener("click", function () {
+  if (confirm("Commencer un nouveau devis ? Le formulaire sera vidé.")) location.reload();
+});
+
+afficherDevis();
+
+// ---------- ÉCRANS ----------
+
+// Le menu change la fin de l'adresse (#devis, #suivi, #entreprise) : on affiche l'écran demandé
+function afficherEcran() {
+  const demande = location.hash.slice(1);
+  const ecran = ["devis", "suivi", "entreprise"].includes(demande) ? demande : "devis";
+  if (session) arreterConversation();
+  for (const vue of document.querySelectorAll(".vue")) vue.hidden = vue.id !== "vue-" + ecran;
+  for (const lien of document.querySelectorAll(".menu a")) {
+    if (lien.hash === "#" + ecran) lien.setAttribute("aria-current", "page");
+    else lien.removeAttribute("aria-current");
+  }
+  scrollTo(0, 0);
+}
+window.addEventListener("hashchange", afficherEcran);
+afficherEcran();
+
+// ---------- INSTALLATION ----------
+
+// Garde une copie de la page pour l'ouvrir sans Internet (voir sw.js)
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => { /* la page marche sans */ });
+}
+
+// Chrome prévient quand l'application peut être installée : on montre alors notre bouton
+const zoneInstallation = document.getElementById("installation");
+let invitation = null;
+window.addEventListener("beforeinstallprompt", function (evenement) {
+  evenement.preventDefault();
+  invitation = evenement;
+  zoneInstallation.hidden = false;
+});
+document.getElementById("installer").addEventListener("click", function () {
+  if (invitation) invitation.prompt();
+  invitation = null; // une invitation ne sert qu'une fois
+  zoneInstallation.hidden = true;
+});
+
+// L'iPhone n'a pas ce bouton : on explique, sauf si l'application est déjà installée
+document.getElementById("installation-iphone").hidden =
+  !/iPhone|iPad/.test(navigator.userAgent) || navigator.standalone === true;
+
+// Le devis commence avec une ligne vide
+ajouterLigne();
+calculer();

@@ -62,6 +62,8 @@
 
   <h2>Travaux</h2>
   <p>« Parler avec l'assistant » : il te pose les questions une par une, tu réponds à voix haute.</p>
+  <p><label>Voix de l'assistant<br><select id="choix-voix"></select></label>
+    <button type="button" id="ecouter-voix">🔊 Écouter</button></p>
   <p><small>Pour comprendre ta voix, le navigateur peut l'envoyer à son fournisseur (Google pour Chrome). Évite de dire des informations privées.</small></p>
   <!-- Les lignes du devis s'ajoutent ici -->
   <div id="lignes"></div>
@@ -100,6 +102,17 @@
   <h2 id="suivi">Mes devis et relances</h2>
   <p><small>Chaque devis est ajouté ici quand tu crées son PDF. La liste reste dans ce navigateur, sur cet appareil : garde aussi tes PDF.</small></p>
   <p><strong id="devis-en-cours"></strong></p>
+  <p><label>Rechercher (client, numéro ou travaux)<br><input type="search" id="recherche"></label></p>
+  <p><label>Afficher<br>
+    <select id="filtre-etat">
+      <option value="tous">Tous les devis</option>
+      <option value="relancer">À relancer</option>
+      <option value="attente">En attente</option>
+      <option value="accepte">Acceptés</option>
+      <option value="refuse">Refusés</option>
+    </select>
+  </label></p>
+  <p id="nombre-devis" role="status"></p>
   <div id="liste-devis"></div>
 
   <!-- Modèle d'un devis enregistré, recopié pour chaque devis de la liste -->
@@ -107,6 +120,7 @@
     <fieldset class="devis">
       <legend class="devis-titre"></legend>
       <p class="devis-infos"></p>
+      <p class="devis-travaux"></p>
       <p><strong class="devis-alerte"></strong></p>
       <p><label>État<br>
         <select class="devis-etat">
@@ -295,12 +309,68 @@
       });
     }
 
+    // Les voix françaises installées sur l'appareil. Le navigateur n'indique pas si une voix est
+    // masculine : on reconnaît les prénoms connus, sinon on propose chaque voix en plus grave
+    const VOIX_HOMME = /\b(paul|henri|claude|thomas|nicolas|jacques|rémy|remy|guillaume|antoine|male|homme)\b|fr-fr-x-fr[bd]/i;
+    const choixVoix = document.getElementById("choix-voix");
+
+    function voixFrancaises() {
+      if (!window.speechSynthesis) return [];
+      const vues = new Set();
+      return speechSynthesis.getVoices().filter(function (voix) {
+        const nouvelle = /^fr/i.test(voix.lang) && !vues.has(voix.voiceURI);
+        vues.add(voix.voiceURI);
+        return nouvelle;
+      });
+    }
+
+    const estHomme = (voix) => VOIX_HOMME.test(voix.name + " " + voix.voiceURI);
+
+    // Remplit la liste, puis reprend le choix enregistré ou, à défaut, une voix d'homme
+    function listerVoix() {
+      const voix = voixFrancaises();
+      choixVoix.replaceChildren();
+      voix.forEach(function (v, index) {
+        const nom = "Voix " + (index + 1) + " – " + v.name.replace(/^Microsoft | - French.*$/g, "") + (estHomme(v) ? " (homme)" : "");
+        choixVoix.add(new Option(nom, "normal|" + v.voiceURI));
+        if (!estHomme(v)) choixVoix.add(new Option(nom + ", plus grave", "grave|" + v.voiceURI));
+      });
+      if (!voix.length) choixVoix.add(new Option("Voix de l'appareil, plus grave", "grave|"));
+
+      const homme = voix.find(estHomme);
+      const defaut = homme ? "normal|" + homme.voiceURI : "grave|" + (voix.length ? voix[0].voiceURI : "");
+      choixVoix.value = lireMemoire("voix") || defaut;
+      if (choixVoix.selectedIndex < 0) choixVoix.value = defaut; // la voix enregistrée n'existe plus
+    }
+
+    // Applique la voix choisie à une phrase
+    function reglerVoix(phrase) {
+      const [ton, ...adresse] = choixVoix.value.split("|");
+      const voix = voixFrancaises().find((v) => v.voiceURI === adresse.join("|"));
+      phrase.lang = voix ? voix.lang.replace("_", "-") : "fr-FR";
+      if (voix) phrase.voice = voix;
+      phrase.pitch = ton === "grave" ? 0.6 : 1;
+    }
+
+    choixVoix.addEventListener("change", () => ecrireMemoire("voix", choixVoix.value));
+    document.getElementById("ecouter-voix").addEventListener("click", function () {
+      if (session || !window.speechSynthesis) return; // ne coupe pas une conversation
+      speechSynthesis.cancel();
+      const essai = new SpeechSynthesisUtterance("Bonjour, je suis ton assistant pour les devis.");
+      reglerVoix(essai);
+      speechSynthesis.speak(essai);
+    });
+
+    // Certains navigateurs chargent leurs voix un peu après l'ouverture de la page
+    listerVoix();
+    if (window.speechSynthesis) speechSynthesis.onvoiceschanged = listerVoix;
+
     // Dit un texte à voix haute, et attend la fin pour que le micro n'entende pas l'assistant
     function parler(texte) {
       return new Promise(function (fini) {
         if (!window.speechSynthesis) return fini();
         const voix = new SpeechSynthesisUtterance(texte);
-        voix.lang = "fr-FR";
+        reglerVoix(voix);
         // Sécurité : si le navigateur ne signale pas la fin, on continue quand même
         const secours = setTimeout(function () {
           speechSynthesis.cancel();
@@ -664,6 +734,7 @@
         client: texteDe("client"),
         email: texteDe("client-email"),
         telephone: texteDe("client-telephone"),
+        travaux: travaux.map((ligne) => ligne.description).join(", "),
         ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0))
       };
       const texte = JSON.stringify([...liste.filter((d) => d !== ancien), devis]);
@@ -740,6 +811,8 @@
       trouver("devis-titre").textContent = devis.numero + " – " + devis.client;
       trouver("devis-infos").textContent = enEuros(devis.ttc) + " TTC, devis du " + dateFrancaise(devis.date)
         + (devis.relances.length ? ". Relances : " + devis.relances.map(dateFrancaise).join(", ") : "");
+      // Les devis créés avant cet ajout n'ont pas de résumé des travaux
+      trouver("devis-travaux").textContent = devis.travaux ? "Travaux : " + devis.travaux : "";
       trouver("devis-alerte").textContent = [aRelancer(devis) && "🔔 À relancer",
         devis.etat === "attente" && estExpire(devis) && "Validité dépassée"].filter(Boolean).join(" – ");
 
@@ -768,11 +841,31 @@
       return carte;
     }
 
+    // Enlève accents et majuscules, pour que « helene » trouve « Hélène »
+    function simplifier(texte) {
+      return texte.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    }
+
+    // Le devis correspond-il à la recherche et au filtre choisis ?
+    function estVisible(devis) {
+      const contenu = simplifier([devis.numero, devis.client, devis.travaux].join(" "));
+      const mots = simplifier(texteDe("recherche")).split(/\s+/);
+      const filtre = document.getElementById("filtre-etat").value;
+      return mots.every((mot) => contenu.includes(mot))
+        && (filtre === "tous" || (filtre === "relancer" ? aRelancer(devis) : devis.etat === filtre));
+    }
+    document.getElementById("recherche").addEventListener("input", afficherDevis);
+    document.getElementById("filtre-etat").addEventListener("change", afficherDevis);
+
     // Affiche les devis : ceux à relancer d'abord, puis les plus récents
     function afficherDevis() {
       const liste = lireDevis().sort((a, b) => aRelancer(b) - aRelancer(a)
         || b.date.localeCompare(a.date) || b.numero.localeCompare(a.numero));
-      listeDevis.replaceChildren(...liste.map(creerCarte));
+      const visibles = liste.filter(estVisible);
+      listeDevis.replaceChildren(...visibles.map(creerCarte));
+      document.getElementById("nombre-devis").textContent = !liste.length ? ""
+        : visibles.length ? visibles.length + " devis sur " + liste.length
+        : "Aucun devis ne correspond. Change la recherche ou le filtre.";
       signalerDevisEnCours();
       if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant. Remplis un devis et appuie sur « Créer le PDF » : il apparaîtra ici, avec « Relancer le client ».";
 

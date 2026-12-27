@@ -114,7 +114,8 @@ function creerArticle(article, outil) {
   const quantite = document.createElement("strong");
   quantite.textContent = article.quantite;
   const detail = document.createElement("small");
-  detail.textContent = article.detail || "";
+  const enStock = lireStock().filter((a) => a.quantite > 0 && cleDuNom(a.article) === cleDuNom(article.nom)).map(enQuantite).join(", ");
+  detail.textContent = [article.detail, enStock && "En stock : " + enStock].filter(Boolean).join(". ");
   texte.append(nom, quantite, detail);
   etiquette.append(coche, texte);
   element.append(etiquette);
@@ -199,23 +200,28 @@ function texteMateriel() {
   return groupes.length ? ["À acheter pour la peinture (" + surfaces + ")", ...groupes].join("\n\n") : "";
 }
 
-document.getElementById("mat-envoyer").addEventListener("click", async function () {
+document.getElementById("mat-envoyer").addEventListener("click", function () {
   const text = texteMateriel();
   if (!text) {
     messageMateriel("Vous avez déjà tout : il n'y a rien à acheter.", true);
     return;
   }
+  partagerTexte(text, messageMateriel);
+});
+
+// Ouvre le menu de partage du téléphone, ou copie le texte sur un ordinateur
+async function partagerTexte(text, dire) {
   try {
     if (navigator.share) {
       await navigator.share({ text });
     } else {
       await navigator.clipboard.writeText(text);
-      messageMateriel("La liste est copiée. Collez-la dans un message ou un e-mail.", true);
+      dire("La liste est copiée. Collez-la dans un message ou un e-mail.", true);
     }
   } catch (erreur) {
-    if (erreur.name !== "AbortError") messageMateriel("Cet appareil n'a pas pu envoyer la liste.");
+    if (erreur.name !== "AbortError") dire("Cet appareil n'a pas pu envoyer la liste.");
   }
-});
+}
 
 // ----- Magasins : les liens ouvrent Maps ou Waze avec une recherche, autour de l'artisan ou d'une ville
 

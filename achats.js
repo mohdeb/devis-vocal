@@ -53,6 +53,7 @@ choixChantier.addEventListener("change", function () {
   const { value } = choixChantier;
   history.replaceState(null, "", "#achats" + (value && "=" + encodeURIComponent(value)));
   if (!achatModifie) messageAchat("");
+  proposerStock();
   afficherAchats();
 });
 
@@ -65,7 +66,14 @@ function viderFormulaireAchat() {
   if (!texteDe("achat-date")) document.getElementById("achat-date").value = dateDuJour();
   document.getElementById("titre-achat").textContent = "Noter un achat";
   document.getElementById("annuler-achat").hidden = true;
+  proposerStock();
   conseillerPrix();
+}
+
+// Un achat sans chantier va en général au stock. Quand on corrige un achat, le stock ne bouge pas
+function proposerStock() {
+  document.getElementById("achat-stock").checked = !choixChantier.value;
+  document.getElementById("achat-choix-stock").hidden = Boolean(achatModifie);
 }
 
 // Pendant la frappe, rappelle le meilleur prix déjà payé pour cet article
@@ -101,8 +109,11 @@ formulaireAchat.addEventListener("submit", function (evenement) {
     return;
   }
   const garde = ecrireAchats([...lireAchats().filter((a) => a.id !== achat.id), achat]);
-  messageAchat(garde ? "« " + achat.article + " » est enregistré : " + enPrixUnitaire(achat) + "."
-    : "Le navigateur n'a pas pu enregistrer cet achat.", garde);
+  const pourStock = garde && !achatModifie && document.getElementById("achat-stock").checked;
+  const enStock = pourStock && ajouterAuStock(achat);
+  messageAchat(!garde ? "Le navigateur n'a pas pu enregistrer cet achat."
+    : "« " + achat.article + " » est enregistré : " + enPrixUnitaire(achat) + "."
+      + (enStock ? " Il est ajouté au stock." : pourStock ? " Attention : il n'a pas pu être ajouté au stock." : ""), garde && enStock === pourStock);
   if (garde) viderFormulaireAchat();
 });
 
@@ -136,7 +147,7 @@ function afficherAchats() {
   // Les noms déjà utilisés sont proposés pendant la frappe, pour toujours écrire la même chose
   const proposer = (id, noms) => document.getElementById(id)
     .replaceChildren(...[...new Set(noms)].sort((a, b) => a.localeCompare(b, "fr")).map((nom) => new Option("", nom)));
-  proposer("articles-connus", [...tous.map((a) => a.article), ...listeMateriel.flatMap((g) => g.articles.map((a) => a.nom))]);
+  proposer("articles-connus", [...tous.map((a) => a.article), ...lireStock().map((a) => a.article), ...listeMateriel.flatMap((g) => g.articles.map((a) => a.nom))]);
   proposer("magasins-connus", tous.map((a) => a.magasin));
   afficherComparaison();
 }
@@ -153,12 +164,13 @@ function creerAchat(achat) {
     for (const cle of ["article", "quantite", "unite", "prix", "magasin", "date"]) document.getElementById("achat-" + cle).value = achat[cle];
     document.getElementById("titre-achat").textContent = "Modifier un achat";
     document.getElementById("annuler-achat").hidden = false;
+    proposerStock();
     messageAchat("");
     conseillerPrix();
     formulaireAchat.scrollIntoView({ block: "center" });
   });
   carte.querySelector(".tarif-supprimer").addEventListener("click", function () {
-    if (!confirm("Supprimer l'achat « " + achat.article + " » ?")) return;
+    if (!confirm("Supprimer l'achat « " + achat.article + " » ? Votre stock ne changera pas.")) return;
     if (achatModifie && achatModifie.id === achat.id) viderFormulaireAchat();
     ecrireAchats(lireAchats().filter((a) => a.id !== achat.id));
     messageAchat("");

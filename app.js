@@ -1061,10 +1061,10 @@ document.getElementById("nouveau-devis").addEventListener("click", function () {
 
 const JOURS_AVANT_SAUVEGARDE = 30;
 
-// Ce qu'on met dans le fichier, en plus des rapports : l'entreprise, la numérotation, les devis, le catalogue et les achats
+// Ce qu'on met dans le fichier, en plus des rapports : l'entreprise, la numérotation, les devis, le catalogue, les achats et le stock
 function clesASauver() {
   const zones = [...entreprise.querySelectorAll("input, textarea")].map((zone) => zone.id);
-  return [...zones, "dernier-numero", "devis", "catalogue", "achats"];
+  return [...zones, "dernier-numero", "devis", "catalogue", "achats", "stock"];
 }
 
 // Affiche la date de la dernière sauvegarde, et la rappelle si elle est trop ancienne
@@ -1118,6 +1118,7 @@ function lireSauvegarde(texte) {
     const devis = JSON.parse(donnees.devis || "[]");
     const catalogue = JSON.parse(donnees.catalogue || "[]");
     const achats = JSON.parse(donnees.achats || "[]");
+    const stock = JSON.parse(donnees.stock || "[]");
     const estTexte = (valeur) => typeof valeur === "string";
     const estImage = (valeur) => estTexte(valeur) && /^data:image\/(jpeg|png);base64,/.test(valeur);
     const estDate = (valeur) => estTexte(valeur) && /^\d{4}-\d{2}-\d{2}$/.test(valeur);
@@ -1134,11 +1135,13 @@ function lireSauvegarde(texte) {
         && Number.isFinite(t.prix) && Number.isFinite(t.taux))
       && achats.every((a) => [a.chantier, a.article, a.unite, a.magasin].every(estTexte) && estDate(a.date)
         && Number.isFinite(a.id) && a.quantite > 0 && a.prix > 0 && [a.quantite, a.prix].every(Number.isFinite))
+      && stock.every((a) => estTexte(a.article) && estTexte(a.unite)
+        && [a.id, a.quantite, a.mini].every((n) => Number.isFinite(n) && n >= 0))
       && rapports.every((r) => [r.numero, r.client, r.date, r.lieu, r.travaux, r.remarques, r.nomArtisan, r.nomClient].every(estTexte)
         && ["sans", "avec"].includes(r.resultat)
         && r.photos.every((photo) => estImage(photo.image) && estTexte(photo.legende) && ["avant", "apres"].includes(photo.moment))
         && [r.signatures.artisan, r.signatures.client].every((s) => s === null || (estImage(s.image) && estTexte(s.date))));
-    return valable ? { date, donnees, devis, catalogue, achats, rapports } : null;
+    return valable ? { date, donnees, devis, catalogue, achats, stock, rapports } : null;
   } catch (erreur) {
     return null;
   }
@@ -1182,10 +1185,10 @@ fichierSauvegarde.addEventListener("change", async function () {
     messageSauvegarde("Ce navigateur ne peut pas enregistrer de rapports. Rien n'a été changé.", false);
     return;
   }
-  const compter = (devis, prix, achats, rapports) => devis.length + " devis, " + prix.length + " prix, " + achats.length + " achat(s) et " + rapports.length + " rapport(s).";
+  const compter = (devis, prix, achats, stock, rapports) => devis.length + " devis, " + prix.length + " prix, " + achats.length + " achat(s), " + stock.length + " article(s) en stock et " + rapports.length + " rapport(s).";
   const accord = confirm("Restaurer la sauvegarde du " + dateFrancaise(sauvegarde.date) + " ?\n\n"
-    + "Elle contient : " + compter(sauvegarde.devis, sauvegarde.catalogue, sauvegarde.achats, sauvegarde.rapports) + "\n"
-    + "Elle remplacera tout ce qui est sur cet appareil : " + compter(lireDevis(), lireListe("catalogue"), lireAchats(), anciens));
+    + "Elle contient : " + compter(sauvegarde.devis, sauvegarde.catalogue, sauvegarde.achats, sauvegarde.stock, sauvegarde.rapports) + "\n"
+    + "Elle remplacera tout ce qui est sur cet appareil : " + compter(lireDevis(), lireListe("catalogue"), lireAchats(), lireStock(), anciens));
   if (!accord) return;
   let reussi = false;
   try {
@@ -1202,8 +1205,8 @@ fichierSauvegarde.addEventListener("change", async function () {
 // Le menu change la fin de l'adresse (#devis, #suivi, #materiel, #catalogue, #entreprise) : on affiche l'écran demandé
 function afficherEcran() {
   const demande = location.hash.slice(1).split("=")[0];
-  const ecran = ["devis", "suivi", "catalogue", "entreprise", "materiel", "achats", "rapport", "signature"].includes(demande) ? demande : "devis";
-  const menu = ecran === "achats" ? "materiel" : ["rapport", "signature"].includes(ecran) ? "suivi" : ecran; // ils font partie de « Mes devis »
+  const ecran = ["devis", "suivi", "catalogue", "entreprise", "materiel", "achats", "stock", "rapport", "signature"].includes(demande) ? demande : "devis";
+  const menu = ["achats", "stock"].includes(ecran) ? "materiel" : ["rapport", "signature"].includes(ecran) ? "suivi" : ecran; // ils font partie de « Mes devis »
   document.body.dataset.ecran = ecran; // choisit aussi le document à imprimer
   if (session) arreterConversation();
   for (const vue of document.querySelectorAll(".vue")) vue.hidden = vue.id !== "vue-" + ecran;
@@ -1216,6 +1219,8 @@ function afficherEcran() {
   if (ecran === "rapport") ouvrirRapport(numeroDuRapport());
   if (ecran === "signature") ouvrirSignature(numeroDemande("signature"));
   if (ecran === "achats") ouvrirAchats(numeroDemande("achats"));
+  if (ecran === "stock") ouvrirStock();
+  if (ecran === "materiel") afficherMateriel(); // le stock a pu changer
 }
 window.addEventListener("hashchange", afficherEcran);
 afficherEcran();
@@ -1250,3 +1255,4 @@ ajouterLigne();
 afficherCatalogue();
 afficherDevis();
 demarrerMateriel();
+afficherStock();

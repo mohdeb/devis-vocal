@@ -226,7 +226,10 @@
   <!-- ÉCRAN DU MATÉRIEL : quoi acheter pour un chantier de peinture -->
   <main id="vue-materiel" class="vue" hidden>
     <div class="entete"><h1>Matériel de peinture</h1></div>
-    <a class="bouton" href="#achats">Mes achats et prix payés</a>
+    <div class="deux">
+      <a class="bouton" href="#achats">Mes achats et prix payés</a>
+      <a class="bouton" href="#stock" id="lien-stock">Mon stock</a>
+    </div>
     <p class="aide">Pour peindre des murs et des plafonds intérieurs. Indiquez les surfaces et la qualité voulue : la liste se calcule toute seule.</p>
     <form id="formulaire-materiel" class="carte" novalidate>
       <h2>Le chantier</h2>
@@ -319,6 +322,7 @@
         <label>Magasin<input type="text" id="achat-magasin" list="magasins-connus" autocomplete="off"></label>
         <label>Date<input type="date" id="achat-date"></label>
       </div>
+      <div id="achat-choix-stock"><label class="case"><input type="checkbox" id="achat-stock">Ajouter cette quantité à mon stock</label></div>
       <button type="submit" class="principal">Enregistrer</button>
       <button type="button" id="annuler-achat" class="discret" hidden>Annuler la modification</button>
       <p id="message-achat" class="avis" role="status"></p>
@@ -337,6 +341,29 @@
       <p id="comparer-vide" class="aide" role="status"></p>
       <div id="comparer-liste"></div>
     </section>
+  </main>
+
+  <!-- ÉCRAN DU STOCK : il s'ouvre depuis Matériel -->
+  <main id="vue-stock" class="vue" hidden>
+    <div class="entete"><h1>Mon stock</h1><a href="#materiel">Matériel</a></div>
+    <p class="aide">Ce qu'il vous reste au dépôt ou dans le camion. Touchez « Utiliser » quand vous prenez quelque chose.</p>
+    <label>Rechercher un article<input type="search" id="stock-recherche"></label>
+    <p id="stock-vide" class="avis" role="status"></p>
+    <div id="liste-stock"></div>
+    <button type="button" id="stock-envoyer" class="principal" hidden>Envoyer la liste à racheter</button>
+    <form id="formulaire-stock" class="carte" novalidate>
+      <h2 id="titre-stock">Ajouter un article</h2>
+      <label>Article<input type="text" id="stock-article" list="articles-connus" autocomplete="off"></label>
+      <div class="trois">
+        <label>Quantité<input type="number" id="stock-quantite" min="0" step="any" inputmode="decimal"></label>
+        <label>Unité<select id="stock-unite"></select></label>
+        <label>Alerte à<input type="number" id="stock-mini" min="0" step="any" inputmode="decimal"></label>
+      </div>
+      <p class="aide">« Alerte à 5 » : l'article passe dans « À racheter » quand il en reste 5 ou moins. Vide : seulement quand il n'y en a plus.</p>
+      <button type="submit" class="principal">Enregistrer</button>
+      <button type="button" id="annuler-stock" class="discret" hidden>Annuler la modification</button>
+    </form>
+    <p id="message-stock" class="avis" role="status"></p>
   </main>
 
   <!-- ÉCRAN 3 : le catalogue de prix -->
@@ -384,7 +411,7 @@
     </section>
     <section class="carte">
       <h2>Sauvegarde</h2>
-      <p class="aide">Mettez vos devis, vos prix, vos achats et votre entreprise dans un fichier, pour les retrouver si vous perdez ou changez de téléphone. Il contient les coordonnées de vos clients : gardez-le en lieu sûr.</p>
+      <p class="aide">Mettez vos devis, vos prix, vos achats, votre stock et votre entreprise dans un fichier, pour les retrouver si vous perdez ou changez de téléphone. Il contient les coordonnées de vos clients : gardez-le en lieu sûr.</p>
       <p id="date-sauvegarde"></p>
       <div class="deux">
         <button type="button" id="sauvegarder" class="principal">Sauvegarder</button>
@@ -453,6 +480,25 @@
           <button type="button" class="tarif-modifier discret">Modifier</button>
           <button type="button" class="tarif-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer</button>
         </span>
+      </div>
+    </article>
+  </template>
+
+  <!-- Modèle d'un article du stock -->
+  <template id="modele-stock">
+    <article class="carte">
+      <div class="entete"><h3 class="tarif-nom"></h3><strong class="tarif-prix"></strong></div>
+      <p class="devis-alerte"></p>
+      <p class="aide"></p>
+      <div class="mouvements">
+        <input type="number" class="mouvement" min="0" step="any" inputmode="decimal" aria-label="Quantité" placeholder="Quantité">
+        <button type="button" class="stock-utiliser">Utiliser</button>
+        <button type="button" class="stock-ajouter">Ajouter</button>
+      </div>
+      <p class="message" role="status"></p>
+      <div class="entete">
+        <button type="button" class="tarif-modifier discret">Modifier</button>
+        <button type="button" class="tarif-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer</button>
       </div>
     </article>
   </template>
@@ -537,6 +583,7 @@
   <script src="rapport.js"></script>
   <script src="materiel.js"></script>
   <script src="achats.js"></script>
+  <script src="stock.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

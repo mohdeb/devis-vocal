@@ -1,7 +1,7 @@
 // Le « service worker » : un petit programme que le navigateur garde en arrière-plan.
 // Il va toujours chercher la dernière version de la page, et sert la copie gardée sans Internet.
 const COPIE = "devis-vocal";
-const FICHIERS = ["./", "style.css", "app.js", "signature.js", "rapport.js", "materiel.js", "achats.js", "icones/icone-192.png"];
+const FICHIERS = ["./", "style.css", "app.js", "signature.js", "rapport.js", "materiel.js", "achats.js", "stock.js", "icones/icone-192.png"];
 
 self.addEventListener("install", function (evenement) {
   self.skipWaiting();

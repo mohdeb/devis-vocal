@@ -210,7 +210,7 @@
     const MOTS = MOT + "(?:[\\s-]+(?:et[\\s-]+)?" + MOT + ")*";
     const CHIFFRES = "\\d{1,3}(?:\\s\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?";
     const NOMBRE = "(?<![\\p{L}\\d.,])(" + CHIFFRES + "|" + MOTS + "(?:\\s+virgule\\s+" + MOTS + ")?)";
-    const UNITE = "(m²|m2|m³|m3|mètres? carrés?|mètres? cubes?|mètres? linéaires?|mètres?|ml|m|heures?|h|jours?|kg|kilos?|litres?)(?![\\p{L}\\d])";
+    const UNITE = "(m(?:ètres?)?\\s?(?:²|2|(?:au )?carrés?)|m(?:ètres?)?\\s?(?:³|3|cubes?)|m(?:ètres?)? linéaires?|mètres?|ml|m|heures?|h|jours?|kg|kilos?|litres?)(?![\\p{L}\\d])";
     const EURO = "(?:€|euros?(?!\\p{L}))";
 
     function motif(texte) {
@@ -322,6 +322,16 @@
       }
     }
 
+    // Écrit l'unité proprement : « M carrés », « m 2 » ou « mètres carrés » deviennent m²
+    function uniteCourte(unite) {
+      const texte = unite.toLowerCase();
+      if (/^m.*(²|2|carré)/.test(texte)) return "m²";
+      if (/^m.*(³|3|cube)/.test(texte)) return "m³";
+      if (/^m.*linéaire|^ml$/.test(texte)) return "ml";
+      if (/^m/.test(texte)) return "m";
+      return texte;
+    }
+
     // Cherche un nombre dans une réponse courte : « à 25 € », « 2 et demi »
     function nombreDans(phrase) {
       const texte = phrase.replace(/(\d) virgule (\d)/gi, "$1,$2").replace(/(\d) et demie?/gi, "$1,5");
@@ -359,7 +369,7 @@
           if (!nombre) return false;
           ligne.querySelector(".quantite").value = nombre;
           const unite = phrase.match(motif(NOMBRE + "\\s*(?:et demie?\\s*)?" + UNITE));
-          if (unite) ligne.querySelector(".description").value += " (" + unite[2] + ")";
+          if (unite) ligne.querySelector(".description").value += " (" + uniteCourte(unite[2]) + ")";
           return true;
         }
       },

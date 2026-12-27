@@ -16,6 +16,7 @@
   <svg hidden>
     <symbol id="i-devis" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
     <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="i-prix" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-7 7zM7.5 8.5h.01"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-7h6v7"/></symbol>
     <symbol id="i-micro" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -28,6 +29,7 @@
     <nav class="menu" aria-label="Menu principal">
       <a href="#devis"><svg><use href="#i-devis"/></svg>Devis</a>
       <a href="#suivi"><svg><use href="#i-liste"/></svg>Mes devis<span id="nombre-relances" class="pastille" hidden></span></a>
+      <a href="#catalogue"><svg><use href="#i-prix"/></svg>Prix</a>
       <a href="#entreprise"><svg><use href="#i-reglages"/></svg>Entreprise</a>
     </nav>
     <span id="installation" hidden><button type="button" id="installer" class="clair">Installer</button></span>
@@ -54,7 +56,7 @@
 
     <section>
       <h2>Travaux</h2>
-      <p class="aide">Appuyez sur « Remplir à la voix » : l'assistant pose les questions, vous répondez.</p>
+      <p class="aide">Appuyez sur « Remplir à la voix » : l'assistant pose les questions, vous répondez. Si la prestation est dans vos <a href="#catalogue">prix</a>, il demande seulement la quantité.</p>
       <!-- Les lignes du devis s'ajoutent ici -->
       <div id="lignes"></div>
       <button type="button" id="ajouter-ligne" class="ajout"><svg><use href="#i-plus"/></svg>Ajouter une ligne</button>
@@ -87,6 +89,7 @@
   <main id="vue-suivi" class="vue" hidden>
     <div class="entete"><h1>Mes devis</h1></div>
     <p id="devis-en-cours" class="avis"></p>
+    <p id="rappel-sauvegarde" class="avis" hidden>Pensez à <a href="#entreprise">sauvegarder vos devis</a> : ils sont gardés seulement sur cet appareil.</p>
     <div class="deux filtres">
       <label>Rechercher<input type="search" id="recherche" placeholder="Client, numéro ou travaux"></label>
       <label>Afficher
@@ -104,7 +107,34 @@
     <p class="aide">Cette liste reste sur cet appareil. Conservez aussi vos PDF.</p>
   </main>
 
-  <!-- ÉCRAN 3 : l'entreprise et les réglages -->
+  <!-- ÉCRAN 3 : le catalogue de prix -->
+  <main id="vue-catalogue" class="vue" hidden>
+    <div class="entete"><h1>Mes prix</h1></div>
+    <p class="aide">Enregistrez vos prestations habituelles. Dans un devis, dites ou tapez leur nom : le prix et la TVA se remplissent seuls.</p>
+    <form id="formulaire-tarif" class="carte" novalidate>
+      <h2 id="titre-tarif">Ajouter un prix</h2>
+      <label>Prestation<input type="text" id="tarif-nom" autocomplete="off" placeholder="Peinture mur"></label>
+      <div class="trois">
+        <label>Prix HT <small>€</small><input type="number" id="tarif-prix" min="0" step="any" inputmode="decimal"></label>
+        <label>Unité<select id="tarif-unite"><option value="">Aucune</option></select></label>
+        <label>TVA
+          <select id="tarif-tva">
+            <option value="20">20 %</option>
+            <option value="10">10 %</option>
+            <option value="5.5">5,5 %</option>
+            <option value="0">Sans</option>
+          </select>
+        </label>
+      </div>
+      <button type="submit" class="principal">Enregistrer</button>
+      <button type="button" id="annuler-tarif" class="discret" hidden>Annuler la modification</button>
+      <p id="message-tarif" class="avis" role="status"></p>
+    </form>
+    <p id="catalogue-vide" class="aide">Votre catalogue est vide. Vous pouvez aussi le remplir depuis un devis, avec « Garder ce prix dans mon catalogue ».</p>
+    <div id="liste-tarifs"></div>
+  </main>
+
+  <!-- ÉCRAN 4 : l'entreprise et les réglages -->
   <main id="vue-entreprise" class="vue" hidden>
     <div class="entete"><h1>Mon entreprise</h1></div>
     <p class="aide">À remplir une seule fois. Ces informations restent sur cet appareil et apparaissent sur vos devis.</p>
@@ -119,6 +149,17 @@
       </div>
       <label>Assurance décennale <small>assureur, contrat, zone couverte</small><textarea id="ent-assurance" rows="2"></textarea></label>
       <label>Mentions en bas du devis <small>paiement, déplacement, taux horaire…</small><textarea id="ent-mentions" rows="4">Devis gratuit.</textarea></label>
+    </section>
+    <section class="carte">
+      <h2>Sauvegarde</h2>
+      <p class="aide">Mettez vos devis, vos prix et votre entreprise dans un fichier, pour les retrouver si vous perdez ou changez de téléphone. Il contient les coordonnées de vos clients : gardez-le en lieu sûr.</p>
+      <p id="date-sauvegarde"></p>
+      <div class="deux">
+        <button type="button" id="sauvegarder" class="principal">Sauvegarder</button>
+        <button type="button" id="restaurer">Restaurer un fichier</button>
+      </div>
+      <input type="file" id="fichier-sauvegarde" accept=".json,application/json" hidden>
+      <p id="message-sauvegarde" class="avis" role="status"></p>
     </section>
     <section class="carte">
       <h2>Voix de l'assistant</h2>
@@ -138,7 +179,7 @@
       </div>
       <button type="button" class="converser"><svg><use href="#i-micro"/></svg><span>Remplir à la voix</span></button>
       <p class="message" role="status"></p>
-      <label>Description<input type="text" class="description"></label>
+      <label>Description<input type="text" class="description" list="suggestions" autocomplete="off"></label>
       <div class="trois">
         <label>Quantité<input type="number" class="quantite" min="0" step="any" inputmode="decimal"></label>
         <label>Prix HT <small>€</small><input type="number" class="prix" min="0" step="any" inputmode="decimal"></label>
@@ -152,6 +193,24 @@
         </label>
       </div>
       <p class="sous-total">Total HT de la ligne<strong class="total-ligne">0,00 €</strong></p>
+      <button type="button" class="garder-prix discret" hidden><svg><use href="#i-prix"/></svg><span></span></button>
+    </article>
+  </template>
+
+  <!-- Les prestations du catalogue, proposées pendant la frappe -->
+  <datalist id="suggestions"></datalist>
+
+  <!-- Modèle d'un prix du catalogue -->
+  <template id="modele-tarif">
+    <article class="tarif carte">
+      <div class="entete"><h3 class="tarif-nom"></h3><strong class="tarif-prix"></strong></div>
+      <div class="entete">
+        <span class="tarif-tva aide"></span>
+        <span class="tarif-actions">
+          <button type="button" class="tarif-modifier discret">Modifier</button>
+          <button type="button" class="tarif-supprimer discret"><svg><use href="#i-corbeille"/></svg>Supprimer</button>
+        </span>
+      </div>
     </article>
   </template>
 

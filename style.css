@@ -37,7 +37,7 @@ svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; s
 .marque img { border-radius: 8px; }
 .menu {
   position: fixed; inset: auto 0 0; z-index: 2;
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
   background: #fff; border-top: 1px solid var(--bord);
 }
@@ -60,7 +60,7 @@ svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; s
 .entete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .deux { display: grid; gap: 14px; }
 .trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; }
-#lignes, #liste-devis { display: grid; gap: 12px; }
+#lignes, #liste-devis, #liste-tarifs { display: grid; gap: 12px; }
 .aide { color: var(--gris); font-size: 0.875rem; }
 .avis { padding: 12px 14px; border-radius: 10px; background: var(--orange-pale); color: #7c2d12; font-size: 0.9375rem; }
 .avis:empty, .message:empty, .devis-alerte:empty, .devis-travaux:empty { display: none; }
@@ -135,8 +135,16 @@ button:hover, .bouton:hover, summary:hover { background: var(--bleu-pale); }
 .canaux .bouton { padding-inline: 6px; }
 .relance-faite { width: 100%; }
 
+/* ---------- CATALOGUE DE PRIX ---------- */
+.tarif { gap: 0; padding-block: 12px 4px; }
+.tarif .entete:first-child { align-items: baseline; }
+.tarif-prix { text-align: right; color: var(--nuit); font-variant-numeric: tabular-nums; }
+.tarif-actions { display: flex; gap: 16px; }
+.garder-prix { justify-self: start; color: var(--bleu); text-align: left; }
+.garder-prix:hover, .tarif-modifier:hover { color: var(--bleu); text-decoration: underline; }
+
 /* ---------- GRANDS ÉCRANS ---------- */
-@media (min-width: 700px) {
+@media (min-width: 800px) {
   body { padding-bottom: 0; }
   .barre { padding: 0 24px; min-height: 64px; }
   .menu { position: static; display: flex; gap: 4px; padding: 0; background: none; border: 0; }

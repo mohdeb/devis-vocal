@@ -27,6 +27,7 @@ function calculer() {
     totalTva = arrondir(totalTva + arrondir(ht * taux / 100));
   }
 
+  for (const ligne of lignes.children) proposerCatalogue(ligne);
   document.getElementById("total-ht").textContent = enEuros(totalHt);
   document.getElementById("total-tva").textContent = enEuros(totalTva);
   document.getElementById("total-ttc").textContent = enEuros(arrondir(totalHt + totalTva));
@@ -304,7 +305,32 @@ function uniteCourte(unite) {
   if (/^m.*(³|3|cube)/.test(texte)) return "m³";
   if (/^m.*linéaire|^ml$/.test(texte)) return "ml";
   if (/^m/.test(texte)) return "m";
+  if (/^h/.test(texte)) return "heures";
+  if (/^kilo/.test(texte)) return "kg";
   return texte;
+}
+
+// Les unités proposées dans le catalogue de prix
+const UNITES = ["m²", "m³", "ml", "m", "heure", "jour", "unité", "forfait", "kg", "litre"];
+
+function memeUnite(a, b) {
+  return a.replace(/s$/, "") === b.replace(/s$/, "");
+}
+
+// Sépare « Peinture mur (m²) » en un nom et une unité
+function separerUnite(description) {
+  const trouve = description.trim().match(/^(.+) \(([^()]+)\)$/);
+  const unite = trouve && UNITES.find((u) => memeUnite(u, trouve[2]));
+  return unite ? { nom: trouve[1], unite } : { nom: description.trim(), unite: "" };
+}
+
+// Ajoute l'unité dictée à la description. Si le prix vient du catalogue pour une autre unité, on l'enlève
+function ajouterUnite(ligne, unite) {
+  const zone = ligne.querySelector(".description");
+  const actuelle = separerUnite(zone.value);
+  if (actuelle.unite && memeUnite(actuelle.unite, unite)) return;
+  zone.value = (actuelle.unite ? actuelle.nom : zone.value) + " (" + unite + ")";
+  if (ligne.dataset.tarif && !remplirDepuisCatalogue(ligne)) ligne.querySelector(".prix").value = "";
 }
 
 // Cherche un nombre dans une réponse courte : « à 25 € », « 2 et demi »
@@ -333,6 +359,7 @@ const QUESTIONS = [
       const texte = phrase.trim().replace(/[.,;:]+$/, "");
       if (!texte) return false;
       ligne.querySelector(".description").value = texte[0].toUpperCase() + texte.slice(1);
+      remplirDepuisCatalogue(ligne);
       return true;
     }
   },
@@ -344,13 +371,14 @@ const QUESTIONS = [
       if (!nombre) return false;
       ligne.querySelector(".quantite").value = nombre;
       const unite = phrase.match(motif(NOMBRE + "\\s*(?:et demie?\\s*)?" + UNITE));
-      if (unite) ligne.querySelector(".description").value += " (" + uniteCourte(unite[2]) + ")";
+      if (unite) ajouterUnite(ligne, uniteCourte(unite[2]));
       return true;
     }
   },
   {
     question: "Quel est le prix unitaire hors taxes ?",
     aide: "Dites un prix hors taxes, par exemple : 25 euros.",
+    dansCatalogue: true,
     noter(ligne, phrase) {
       const prix = prixDans(phrase);
       if (!prix) return false;
@@ -361,6 +389,7 @@ const QUESTIONS = [
   {
     question: "Quel est le pourcentage de TVA ?",
     aide: "Vous pouvez dire : 20, 10, 5 virgule 5, ou pas de TVA.",
+    dansCatalogue: true,
     noter(ligne, phrase) {
       const sansTva = motif("(?<!\\p{L})(?:pas|sans|aucune|non)(?!\\p{L})").test(phrase);
       const taux = sansTva ? 0 : nombreDans(phrase);
@@ -374,7 +403,9 @@ const QUESTIONS = [
 
 // La conversation : l'assistant pose une question, écoute, remplit, puis passe à la suivante
 async function converser(ligne, message) {
-  for (const { question, aide, noter } of QUESTIONS) {
+  for (const { question, aide, noter, dansCatalogue } of QUESTIONS) {
+    // Le prix et la TVA viennent du catalogue : inutile de les demander
+    if (dansCatalogue && ligne.dataset.tarif) continue;
     let compris = false;
 
     for (let essai = 1; essai <= 3 && !compris; essai++) {
@@ -404,7 +435,8 @@ async function converser(ligne, message) {
 
   const ht = arrondir(Number(ligne.querySelector(".quantite").value) * Number(ligne.querySelector(".prix").value));
   const ttc = arrondir(ht + arrondir(ht * Number(ligne.querySelector(".tva").value) / 100));
-  const bilan = "C'est noté. Total de la ligne : " + enEuros(ttc) + " toutes taxes comprises. Vérifiez la ligne.";
+  const bilan = "C'est noté. Total de la ligne : " + enEuros(ttc) + " toutes taxes comprises."
+    + (ligne.dataset.tarif ? " Prix et TVA du catalogue." : "") + " Vérifiez la ligne.";
   afficherMessage(message, bilan, "bon");
   // Pierre ne peut pas lire le montant, qui change à chaque fois : il reste affiché
   await parler(choixVoix.value === "pierre" ? FIN : bilan);
@@ -416,6 +448,171 @@ lignes.addEventListener("click", function (evenement) {
   const ligne = bouton.closest(".ligne");
   if (bouton.matches(".converser")) lancer(ligne, bouton, converser);
   if (bouton.matches(".supprimer-ligne")) supprimerLigne(ligne);
+  if (bouton.matches(".garder-prix")) garderPrix(ligne);
+});
+
+// ---------- CATALOGUE DE PRIX ----------
+
+const formulaireTarif = document.getElementById("formulaire-tarif");
+let tarifModifie = null; // le prix en cours de modification
+
+// Lit une liste gardée sous forme de texte (JSON) dans la mémoire du navigateur
+function lireListe(cle) {
+  try {
+    const liste = JSON.parse(lireMemoire(cle));
+    return Array.isArray(liste) ? liste : [];
+  } catch (erreur) {
+    return [];
+  }
+}
+
+// Les mots importants d'un nom : « Peinture des murs » et « peinture mur » donnent la même clé
+function cleDuNom(nom) {
+  return simplifier(nom).split(/[^a-z0-9]+/)
+    .filter((mot) => mot && !/^(le|la|les|l|de|du|des|d|un|une|et|a|au|aux|en|sur)$/.test(mot))
+    .map((mot) => mot.replace(/(.{2})[sx]$/, "$1")).sort().join(" ");
+}
+
+function libelleTarif(tarif) {
+  return tarif.nom + (tarif.unite ? " (" + tarif.unite + ")" : "");
+}
+
+// Cherche une description dans le catalogue. Si elle a une unité, l'unité doit aussi correspondre
+function trouverTarif(description) {
+  const { nom, unite } = separerUnite(description);
+  const cle = cleDuNom(nom);
+  if (!cle) return undefined;
+  const possibles = lireListe("catalogue").filter((tarif) => cleDuNom(tarif.nom) === cle);
+  return possibles.find((tarif) => tarif.unite === unite)
+    || possibles.find((tarif) => !unite || !tarif.unite);
+}
+
+// Remplit le prix et la TVA d'une ligne. Renvoie false si la description n'est pas au catalogue
+function remplirDepuisCatalogue(ligne) {
+  const zone = ligne.querySelector(".description");
+  const tarif = trouverTarif(zone.value);
+  delete ligne.dataset.tarif;
+  if (!tarif) return false;
+  if (tarif.unite || !separerUnite(zone.value).unite) zone.value = libelleTarif(tarif);
+  ligne.querySelector(".prix").value = tarif.prix;
+  ligne.querySelector(".tva").value = tarif.taux;
+  ligne.dataset.tarif = "oui";
+  return true;
+}
+
+// Description choisie dans la liste ou tapée en entier : on remplit, sans écraser un prix tapé à la main
+function completerLigne(ligne) {
+  if (ligne.querySelector(".prix").value && !ligne.dataset.tarif) return;
+  remplirDepuisCatalogue(ligne);
+  calculer();
+}
+lignes.addEventListener("change", function (evenement) {
+  if (evenement.target.matches(".description")) completerLigne(evenement.target.closest(".ligne"));
+});
+lignes.addEventListener("input", function (evenement) {
+  const zone = evenement.target;
+  if (zone.matches(".prix")) delete zone.closest(".ligne").dataset.tarif;
+  // Un choix dans la liste n'est pas une frappe au clavier
+  const choisi = !evenement.inputType || evenement.inputType === "insertReplacementText";
+  if (zone.matches(".description") && choisi) completerLigne(zone.closest(".ligne"));
+});
+
+// Montre le bouton « Garder ce prix » si la ligne n'est pas déjà au catalogue avec ce prix
+function proposerCatalogue(ligne) {
+  const description = ligne.querySelector(".description").value.trim();
+  const prix = Number(ligne.querySelector(".prix").value);
+  const tarif = trouverTarif(description);
+  const bouton = ligne.querySelector(".garder-prix");
+  bouton.hidden = !description || !(prix > 0)
+    || Boolean(tarif && tarif.prix === prix && tarif.taux === Number(ligne.querySelector(".tva").value));
+  bouton.querySelector("span").textContent = tarif ? "Mettre à jour le prix du catalogue" : "Garder ce prix dans mon catalogue";
+}
+
+function garderPrix(ligne) {
+  const description = ligne.querySelector(".description").value;
+  const ancien = trouverTarif(description);
+  const garde = enregistrerTarif({
+    ...(ancien ? { nom: ancien.nom, unite: ancien.unite } : separerUnite(description)),
+    prix: Number(ligne.querySelector(".prix").value),
+    taux: Number(ligne.querySelector(".tva").value)
+  }, ancien);
+  afficherMessage(ligne.querySelector(".message"),
+    garde ? "Prix enregistré dans votre catalogue." : "Le navigateur n'a pas pu enregistrer ce prix.", garde ? "bon" : "erreur");
+}
+
+function memeTarif(a, b) {
+  return cleDuNom(a.nom) === cleDuNom(b.nom) && a.unite === b.unite;
+}
+
+// Enregistre un prix, à la place de l'ancien ou de celui qui a le même nom et la même unité
+function enregistrerTarif(tarif, ancien) {
+  const liste = lireListe("catalogue")
+    .filter((t) => !memeTarif(t, tarif) && !(ancien && memeTarif(t, ancien)));
+  const texte = JSON.stringify([...liste, tarif]);
+  ecrireMemoire("catalogue", texte);
+  afficherCatalogue();
+  return lireMemoire("catalogue") === texte;
+}
+
+function viderFormulaireTarif() {
+  tarifModifie = null;
+  formulaireTarif.reset();
+  document.getElementById("titre-tarif").textContent = "Ajouter un prix";
+  document.getElementById("annuler-tarif").hidden = true;
+}
+
+function creerTarif(tarif) {
+  const carte = document.getElementById("modele-tarif").content.cloneNode(true).firstElementChild;
+  carte.querySelector(".tarif-nom").textContent = tarif.nom;
+  carte.querySelector(".tarif-prix").textContent = enEuros(tarif.prix) + " HT" + (tarif.unite ? " / " + tarif.unite : "");
+  carte.querySelector(".tarif-tva").textContent = tarif.taux ? "TVA " + tarif.taux.toLocaleString("fr-FR") + " %" : "Sans TVA";
+  carte.querySelector(".tarif-modifier").addEventListener("click", function () {
+    tarifModifie = tarif;
+    document.getElementById("tarif-nom").value = tarif.nom;
+    document.getElementById("tarif-unite").value = tarif.unite;
+    document.getElementById("tarif-prix").value = tarif.prix;
+    document.getElementById("tarif-tva").value = tarif.taux;
+    document.getElementById("titre-tarif").textContent = "Modifier un prix";
+    document.getElementById("annuler-tarif").hidden = false;
+    document.getElementById("message-tarif").textContent = "";
+    formulaireTarif.scrollIntoView({ block: "center" });
+  });
+  carte.querySelector(".tarif-supprimer").addEventListener("click", function () {
+    if (!confirm("Supprimer « " + libelleTarif(tarif) + " » du catalogue ?")) return;
+    ecrireMemoire("catalogue", JSON.stringify(lireListe("catalogue").filter((t) => !memeTarif(t, tarif))));
+    if (tarifModifie && memeTarif(tarifModifie, tarif)) viderFormulaireTarif();
+    afficherCatalogue();
+  });
+  return carte;
+}
+
+// Affiche le catalogue dans l'ordre alphabétique, et prépare les suggestions des descriptions
+function afficherCatalogue() {
+  const liste = lireListe("catalogue").sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  document.getElementById("liste-tarifs").replaceChildren(...liste.map(creerTarif));
+  document.getElementById("catalogue-vide").hidden = liste.length > 0;
+  document.getElementById("suggestions").replaceChildren(...liste.map((tarif) => new Option("", libelleTarif(tarif))));
+  calculer();
+}
+
+document.getElementById("tarif-unite").append(...UNITES.map((unite) => new Option(unite, unite)));
+document.getElementById("annuler-tarif").addEventListener("click", viderFormulaireTarif);
+formulaireTarif.addEventListener("submit", function (evenement) {
+  evenement.preventDefault();
+  const message = document.getElementById("message-tarif");
+  const tarif = {
+    nom: texteDe("tarif-nom"),
+    unite: texteDe("tarif-unite"),
+    prix: Number(texteDe("tarif-prix")),
+    taux: Number(texteDe("tarif-tva"))
+  };
+  const correct = Boolean(cleDuNom(tarif.nom)) && tarif.prix > 0;
+  const garde = correct && enregistrerTarif(tarif, tarifModifie);
+  message.classList.toggle("bon", garde);
+  message.textContent = garde ? "« " + libelleTarif(tarif) + " » est dans votre catalogue."
+    : correct ? "Le navigateur n'a pas pu enregistrer ce prix."
+    : "Indiquez un nom et un prix supérieur à 0.";
+  if (garde) viderFormulaireTarif();
 });
 
 // ---------- PDF ----------
@@ -591,14 +788,8 @@ document.getElementById("creer-pdf").addEventListener("click", function () {
 const JOURS_AVANT_RELANCE = 7;
 const listeDevis = document.getElementById("liste-devis");
 
-// La liste est gardée sous forme de texte (JSON) dans la mémoire du navigateur
 function lireDevis() {
-  try {
-    const liste = JSON.parse(lireMemoire("devis"));
-    return Array.isArray(liste) ? liste : [];
-  } catch (erreur) {
-    return [];
-  }
+  return lireListe("devis");
 }
 
 // Modifie un devis de la liste, puis met l'affichage à jour
@@ -761,6 +952,7 @@ function afficherDevis() {
     : visibles.length ? visibles.length + " devis sur " + liste.length
     : "Aucun devis ne correspond. Changez la recherche ou le filtre.";
   signalerDevisEnCours();
+  afficherSauvegarde();
   if (!liste.length) listeDevis.textContent = "Aucun devis pour l'instant. Créez le PDF d'un devis : il apparaîtra ici, prêt à être relancé.";
 
   const nombre = liste.filter(aRelancer).length;
@@ -775,14 +967,115 @@ document.getElementById("nouveau-devis").addEventListener("click", function () {
   if (confirm("Commencer un nouveau devis ? Le formulaire sera vidé.")) location.reload();
 });
 
-afficherDevis();
+// ---------- SAUVEGARDE ----------
+
+const JOURS_AVANT_SAUVEGARDE = 30;
+
+// Ce qu'on met dans le fichier : l'entreprise, la numérotation, les devis et le catalogue
+function clesASauver() {
+  const zones = [...entreprise.querySelectorAll("input, textarea")].map((zone) => zone.id);
+  return [...zones, "dernier-numero", "devis", "catalogue"];
+}
+
+// Affiche la date de la dernière sauvegarde, et la rappelle si elle est trop ancienne
+function afficherSauvegarde() {
+  const date = lireMemoire("derniere-sauvegarde");
+  document.getElementById("date-sauvegarde").textContent = date
+    ? "Dernière sauvegarde : " + dateFrancaise(date) + "." : "Aucune sauvegarde pour l'instant.";
+  document.getElementById("rappel-sauvegarde").hidden = !lireDevis().length
+    || Boolean(date && joursEntre(date, dateDuJour()) < JOURS_AVANT_SAUVEGARDE);
+}
+
+document.getElementById("sauvegarder").addEventListener("click", function () {
+  const donnees = {};
+  for (const cle of clesASauver()) {
+    const valeur = lireMemoire(cle);
+    if (valeur !== null) donnees[cle] = valeur;
+  }
+  const contenu = JSON.stringify({ application: "devis-vocal", version: 1, date: dateDuJour(), donnees }, null, 2);
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
+  lien.download = "devis-vocal-sauvegarde-" + dateDuJour() + ".json";
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
+
+  ecrireMemoire("derniere-sauvegarde", dateDuJour());
+  afficherSauvegarde();
+  messageSauvegarde("Le fichier est créé dans vos téléchargements. Envoyez-vous une copie par e-mail ou mettez-la dans votre Drive.", true);
+});
+
+function messageSauvegarde(texte, bon) {
+  const message = document.getElementById("message-sauvegarde");
+  message.classList.toggle("bon", bon);
+  message.textContent = texte;
+}
+
+// Vérifie qu'un fichier est bien une sauvegarde complète. Renvoie null sinon
+function lireSauvegarde(texte) {
+  try {
+    const { application, date, donnees } = JSON.parse(texte);
+    const devis = JSON.parse(donnees.devis || "[]");
+    const catalogue = JSON.parse(donnees.catalogue || "[]");
+    const estTexte = (valeur) => typeof valeur === "string";
+    const estDate = (valeur) => estTexte(valeur) && /^\d{4}-\d{2}-\d{2}$/.test(valeur);
+    const valable = application === "devis-vocal" && estDate(date)
+      && Object.values(donnees).every(estTexte)
+      && devis.every((d) => estTexte(d.numero) && estTexte(d.client) && estDate(d.date) && Number.isFinite(d.ttc)
+        && ["attente", "accepte", "refuse"].includes(d.etat) && d.relances.every(estDate))
+      && catalogue.every((t) => estTexte(t.nom) && (t.unite === "" || UNITES.includes(t.unite))
+        && Number.isFinite(t.prix) && Number.isFinite(t.taux));
+    return valable ? { date, donnees, devis, catalogue } : null;
+  } catch (erreur) {
+    return null;
+  }
+}
+
+// Remplace les données de l'appareil. Si la mémoire est pleine, on remet les anciennes
+function remplacerDonnees(donnees) {
+  const cles = clesASauver();
+  const anciennes = cles.map((cle) => [cle, lireMemoire(cle)]);
+  const ecrire = function ([cle, valeur]) {
+    if (valeur === null) localStorage.removeItem(cle);
+    else localStorage.setItem(cle, valeur);
+  };
+  try {
+    cles.map((cle) => [cle, donnees[cle] ?? null]).forEach(ecrire);
+    return true;
+  } catch (erreur) {
+    try {
+      cles.forEach((cle) => localStorage.removeItem(cle));
+      anciennes.forEach(ecrire);
+    } catch (blocage) { /* la mémoire est bloquée : rien n'a changé */ }
+    return false;
+  }
+}
+
+const fichierSauvegarde = document.getElementById("fichier-sauvegarde");
+document.getElementById("restaurer").addEventListener("click", () => fichierSauvegarde.click());
+fichierSauvegarde.addEventListener("change", async function () {
+  const fichier = fichierSauvegarde.files[0];
+  if (!fichier) return;
+  const sauvegarde = lireSauvegarde(await fichier.text());
+  fichierSauvegarde.value = ""; // pour pouvoir choisir le même fichier une autre fois
+  if (!sauvegarde) {
+    messageSauvegarde("Ce fichier n'est pas une sauvegarde de Devis Vocal. Rien n'a été changé.", false);
+    return;
+  }
+  const accord = confirm("Restaurer la sauvegarde du " + dateFrancaise(sauvegarde.date) + " ?\n\n"
+    + "Elle contient : " + sauvegarde.devis.length + " devis et " + sauvegarde.catalogue.length + " prix.\n"
+    + "Elle remplacera tout ce qui est sur cet appareil : " + lireDevis().length + " devis et "
+    + lireListe("catalogue").length + " prix.");
+  if (!accord) return;
+  if (remplacerDonnees(sauvegarde.donnees)) location.reload();
+  else messageSauvegarde("La restauration n'a pas marché. Vos données actuelles sont gardées.", false);
+});
 
 // ---------- ÉCRANS ----------
 
-// Le menu change la fin de l'adresse (#devis, #suivi, #entreprise) : on affiche l'écran demandé
+// Le menu change la fin de l'adresse (#devis, #suivi, #catalogue, #entreprise) : on affiche l'écran demandé
 function afficherEcran() {
   const demande = location.hash.slice(1);
-  const ecran = ["devis", "suivi", "entreprise"].includes(demande) ? demande : "devis";
+  const ecran = ["devis", "suivi", "catalogue", "entreprise"].includes(demande) ? demande : "devis";
   if (session) arreterConversation();
   for (const vue of document.querySelectorAll(".vue")) vue.hidden = vue.id !== "vue-" + ecran;
   for (const lien of document.querySelectorAll(".menu a")) {
@@ -821,4 +1114,5 @@ document.getElementById("installation-iphone").hidden =
 
 // Le devis commence avec une ligne vide
 ajouterLigne();
-calculer();
+afficherCatalogue();
+afficherDevis();

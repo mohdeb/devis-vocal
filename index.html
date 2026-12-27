@@ -64,6 +64,7 @@
   <p>« Parler avec l'assistant » : il te pose les questions une par une, tu réponds à voix haute.</p>
   <p><label>Voix de l'assistant<br><select id="choix-voix"></select></label>
     <button type="button" id="ecouter-voix">🔊 Écouter</button></p>
+  <p><small>Voix de Pierre : <a href="https://github.com/marytts/upmc-pierre-data">données UPMC Pierre</a>, générée avec Piper. Fichiers audio sous licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>.</small></p>
   <p><small>Pour comprendre ta voix, le navigateur peut l'envoyer à son fournisseur (Google pour Chrome). Évite de dire des informations privées.</small></p>
   <!-- Les lignes du devis s'ajoutent ici -->
   <div id="lignes"></div>
@@ -309,6 +310,36 @@
       });
     }
 
+    // Les phrases enregistrées avec la voix de Pierre, dans le dossier « audio »
+    const PRESENTATION = "Bonjour, je suis ton assistant pour les devis.";
+    const FIN = "C'est noté. Vérifie bien la ligne et le total.";
+    const ENREGISTREMENTS = {
+      [PRESENTATION]: "presentation",
+      "Quelle est la description ?": "description",
+      "Je n'ai pas compris. Dis par exemple : peinture mur.": "description-aide",
+      "Quelle quantité ?": "quantite",
+      "Je n'ai pas compris. Dis un nombre, par exemple : 50 mètres carrés.": "quantite-aide",
+      "Quel est le prix unitaire hors taxes ?": "prix",
+      "Je n'ai pas compris. Dis un prix hors taxes, par exemple : 25 euros.": "prix-aide",
+      "Quel est le pourcentage de TVA ?": "tva",
+      "Je n'ai pas compris. Tu peux dire : 20, 10, 5 virgule 5, ou pas de TVA.": "tva-aide",
+      [FIN]: "fin"
+    };
+    const lecteur = new Audio();
+
+    // Joue une phrase enregistrée. Renvoie false si elle n'existe pas ou ne peut pas être lue
+    function jouerEnregistrement(texte) {
+      const fichier = ENREGISTREMENTS[texte];
+      if (!fichier || choixVoix.value !== "pierre") return Promise.resolve(false);
+      return new Promise(function (fini) {
+        lecteur.onended = lecteur.onpause = () => fini(true);
+        lecteur.onerror = () => fini(false);
+        lecteur.src = "audio/" + fichier + ".mp3";
+        // « AbortError » : lecture interrompue exprès, il ne faut pas la remplacer
+        lecteur.play().catch((erreur) => fini(erreur.name === "AbortError"));
+      });
+    }
+
     // Les voix françaises installées sur l'appareil. Le navigateur n'indique pas si une voix est
     // masculine : on reconnaît les prénoms connus, sinon on propose chaque voix en plus grave
     const VOIX_HOMME = /\b(paul|henri|claude|thomas|nicolas|jacques|rémy|remy|guillaume|antoine|male|homme)\b|fr-fr-x-fr[bd]/i;
@@ -326,10 +357,10 @@
 
     const estHomme = (voix) => VOIX_HOMME.test(voix.name + " " + voix.voiceURI);
 
-    // Remplit la liste, puis reprend le choix enregistré ou, à défaut, une voix d'homme
+    // Remplit la liste : Pierre d'abord, puis les voix de l'appareil
     function listerVoix() {
       const voix = voixFrancaises();
-      choixVoix.replaceChildren();
+      choixVoix.replaceChildren(new Option("Pierre (homme)", "pierre"));
       voix.forEach(function (v, index) {
         const nom = "Voix " + (index + 1) + " – " + v.name.replace(/^Microsoft | - French.*$/g, "") + (estHomme(v) ? " (homme)" : "");
         choixVoix.add(new Option(nom, "normal|" + v.voiceURI));
@@ -337,26 +368,29 @@
       });
       if (!voix.length) choixVoix.add(new Option("Voix de l'appareil, plus grave", "grave|"));
 
-      const homme = voix.find(estHomme);
-      const defaut = homme ? "normal|" + homme.voiceURI : "grave|" + (voix.length ? voix[0].voiceURI : "");
-      choixVoix.value = lireMemoire("voix") || defaut;
-      if (choixVoix.selectedIndex < 0) choixVoix.value = defaut; // la voix enregistrée n'existe plus
+      choixVoix.value = lireMemoire("voix-assistant") || "pierre";
+      if (choixVoix.selectedIndex < 0) choixVoix.value = "pierre"; // la voix choisie n'existe plus
     }
 
-    // Applique la voix choisie à une phrase
+    // Applique la voix choisie à une phrase. Si Pierre ne peut pas être lu,
+    // on le remplace par une voix d'homme de l'appareil, ou par une voix plus grave
     function reglerVoix(phrase) {
-      const [ton, ...adresse] = choixVoix.value.split("|");
-      const voix = voixFrancaises().find((v) => v.voiceURI === adresse.join("|"));
+      const voixAppareil = voixFrancaises();
+      const homme = voixAppareil.find(estHomme);
+      const choix = choixVoix.value !== "pierre" ? choixVoix.value : homme ? "normal|" + homme.voiceURI : "grave|";
+      const [ton, ...adresse] = choix.split("|");
+      const voix = voixAppareil.find((v) => v.voiceURI === adresse.join("|"));
       phrase.lang = voix ? voix.lang.replace("_", "-") : "fr-FR";
       if (voix) phrase.voice = voix;
       phrase.pitch = ton === "grave" ? 0.6 : 1;
     }
 
-    choixVoix.addEventListener("change", () => ecrireMemoire("voix", choixVoix.value));
-    document.getElementById("ecouter-voix").addEventListener("click", function () {
-      if (session || !window.speechSynthesis) return; // ne coupe pas une conversation
+    choixVoix.addEventListener("change", () => ecrireMemoire("voix-assistant", choixVoix.value));
+    document.getElementById("ecouter-voix").addEventListener("click", async function () {
+      if (session) return; // ne coupe pas une conversation
+      if (await jouerEnregistrement(PRESENTATION) || !window.speechSynthesis) return;
       speechSynthesis.cancel();
-      const essai = new SpeechSynthesisUtterance("Bonjour, je suis ton assistant pour les devis.");
+      const essai = new SpeechSynthesisUtterance(PRESENTATION);
       reglerVoix(essai);
       speechSynthesis.speak(essai);
     });
@@ -366,8 +400,9 @@
     if (window.speechSynthesis) speechSynthesis.onvoiceschanged = listerVoix;
 
     // Dit un texte à voix haute, et attend la fin pour que le micro n'entende pas l'assistant
-    function parler(texte) {
-      return new Promise(function (fini) {
+    async function parler(texte) {
+      if (await jouerEnregistrement(texte) || session.arretee) return;
+      await new Promise(function (fini) {
         if (!window.speechSynthesis) return fini();
         const voix = new SpeechSynthesisUtterance(texte);
         reglerVoix(voix);
@@ -388,6 +423,7 @@
     function arreterConversation() {
       session.arretee = true;
       if (session.reco) session.reco.stop();
+      lecteur.pause();
       if (window.speechSynthesis) speechSynthesis.cancel();
     }
 
@@ -526,7 +562,8 @@
       const ttc = arrondir(ht + arrondir(ht * Number(ligne.querySelector(".tva").value) / 100));
       const bilan = "C'est noté. Total de la ligne : " + enEuros(ttc) + " toutes taxes comprises. Vérifie les cases.";
       message.textContent = "✅ " + bilan;
-      await parler(bilan);
+      // Pierre ne peut pas lire le montant, qui change à chaque fois : il reste affiché
+      await parler(choixVoix.value === "pierre" ? FIN : bilan);
     }
 
     lignes.addEventListener("click", function (evenement) {

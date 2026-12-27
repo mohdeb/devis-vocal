@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon devis</title>
+</head>
+<body>
+  <h1>Nouveau devis</h1>
+
+  <h2>Client</h2>
+  <p><label>Nom du client<br><input type="text" id="client"></label></p>
+
+  <h2>Travaux</h2>
+  <!-- Les lignes du devis s'ajoutent ici -->
+  <div id="lignes"></div>
+  <p><button type="button" id="ajouter-ligne">+ Ajouter une ligne</button></p>
+
+  <!-- Modèle d'une ligne : invisible, il est recopié pour chaque nouvelle ligne -->
+  <template id="modele-ligne">
+    <fieldset class="ligne">
+      <legend>Ligne</legend>
+      <p><label>Description<br><input type="text" class="description"></label></p>
+      <p><label>Quantité<br><input type="number" class="quantite" min="0" step="any"></label></p>
+      <p><label>Prix unitaire HT (€)<br><input type="number" class="prix" min="0" step="any"></label></p>
+      <p><label>TVA<br>
+        <select class="tva">
+          <option value="20">20 %</option>
+          <option value="10">10 %</option>
+          <option value="5.5">5,5 %</option>
+          <option value="0">Pas de TVA</option>
+        </select>
+      </label></p>
+    </fieldset>
+  </template>
+
+  <h2>Totaux</h2>
+  <p>Total HT : <span id="total-ht">0,00 €</span></p>
+  <p>TVA : <span id="total-tva">0,00 €</span></p>
+  <p><strong>Total TTC : <span id="total-ttc">0,00 €</span></strong></p>
+
+  <script>
+    const lignes = document.getElementById("lignes");
+    const modele = document.getElementById("modele-ligne");
+
+    // Arrondit au centime (toFixed enlève les petites imprécisions de calcul de l'ordinateur)
+    function arrondir(montant) {
+      return Math.round(Number((montant * 100).toFixed(4))) / 100;
+    }
+
+    // Écrit un montant à la française, par exemple 1 080,00 €
+    function enEuros(montant) {
+      return montant.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+    }
+
+    // Additionne toutes les lignes (une case vide compte pour 0)
+    function calculer() {
+      let totalHt = 0;
+      let totalTva = 0;
+
+      for (const ligne of lignes.querySelectorAll(".ligne")) {
+        const quantite = Number(ligne.querySelector(".quantite").value);
+        const prix = Number(ligne.querySelector(".prix").value);
+        const taux = Number(ligne.querySelector(".tva").value);
+
+        const ht = arrondir(quantite * prix);
+        totalHt = arrondir(totalHt + ht);
+        totalTva = arrondir(totalTva + arrondir(ht * taux / 100));
+      }
+
+      document.getElementById("total-ht").textContent = enEuros(totalHt);
+      document.getElementById("total-tva").textContent = enEuros(totalTva);
+      document.getElementById("total-ttc").textContent = enEuros(arrondir(totalHt + totalTva));
+    }
+
+    // Recopie le modèle pour créer une nouvelle ligne vide, puis la numérote
+    function ajouterLigne() {
+      lignes.append(modele.content.cloneNode(true));
+      const nouvelle = lignes.lastElementChild;
+      nouvelle.querySelector("legend").textContent = "Ligne " + lignes.children.length;
+      return nouvelle;
+    }
+
+    // Au clic : ajoute une ligne et place le curseur dans sa description
+    document.getElementById("ajouter-ligne").addEventListener("click", function () {
+      ajouterLigne().querySelector(".description").focus();
+    });
+
+    // Refait le calcul à chaque changement, dans n'importe quelle ligne
+    lignes.addEventListener("input", calculer);
+
+    // Le devis commence avec une ligne vide
+    ajouterLigne();
+    calculer();
+  </script>
+</body>
+</html>

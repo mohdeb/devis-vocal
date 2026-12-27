@@ -626,12 +626,17 @@ function texteDe(id) {
   return document.getElementById(id).value.trim();
 }
 
+// Ce qui compte dans une sauvegarde : un changement doit rappeler d'en faire une
+const CLES_SAUVEES = /^(ent-.*|dernier-numero|devis|catalogue|achats|stock|metiers|metier-autre)$/;
+
 // La mémoire du navigateur (localStorage). Si elle est bloquée, la page marche quand même
 function lireMemoire(cle) {
   try { return localStorage.getItem(cle); } catch (erreur) { return null; }
 }
 function ecrireMemoire(cle, valeur) {
-  try { localStorage.setItem(cle, valeur); } catch (erreur) { /* rien à faire */ }
+  const nouveau = CLES_SAUVEES.test(cle) && lireMemoire(cle) !== valeur;
+  try { localStorage.setItem(cle, valeur); } catch (erreur) { return; }
+  if (nouveau) noterChangement();
 }
 
 // Avant, le téléphone et l'e-mail étaient dans une seule case : on les sépare une fois
@@ -1136,7 +1141,7 @@ document.getElementById("nouveau-devis").addEventListener("click", function () {
 
 // ---------- SAUVEGARDE ----------
 
-const JOURS_AVANT_SAUVEGARDE = 30;
+const JOURS_AVANT_SAUVEGARDE = 7;
 
 // Ce qu'on met dans le fichier, en plus des rapports : l'entreprise, la numérotation, les devis, le catalogue, les achats et le stock
 function clesASauver() {
@@ -1144,23 +1149,24 @@ function clesASauver() {
   return [...zones, "dernier-numero", "devis", "catalogue", "achats", "stock", "metiers", "metier-autre"];
 }
 
-// Affiche la date de la dernière sauvegarde, et la rappelle si elle est trop ancienne
+// Affiche la date de la dernière sauvegarde, et la rappelle s'il y a du nouveau depuis plusieurs jours
 function afficherSauvegarde() {
   const date = lireMemoire("derniere-sauvegarde");
   document.getElementById("date-sauvegarde").textContent = date
     ? "Dernière sauvegarde : " + dateFrancaise(date) + "." : "Aucune sauvegarde pour l'instant.";
   document.getElementById("rappel-sauvegarde").hidden = !lireDevis().length
-    || Boolean(date && joursEntre(date, dateDuJour()) < JOURS_AVANT_SAUVEGARDE);
+    || Boolean(date && (lireMemoire("a-sauver") === "non" || joursEntre(date, dateDuJour()) < JOURS_AVANT_SAUVEGARDE));
 }
 
-document.getElementById("sauvegarder").addEventListener("click", async function () {
+// Prépare le contenu du fichier. Renvoie null si les rapports ne peuvent pas être lus
+async function creerSauvegarde() {
   let rapports;
   try {
     await enregistrerRapport();
     rapports = await lireRapports();
   } catch (erreur) {
     messageSauvegarde("Les rapports de chantier n'ont pas pu être lus. La sauvegarde n'est pas faite.", false);
-    return;
+    return null;
   }
   const donnees = {};
   for (const cle of clesASauver()) {
@@ -1170,14 +1176,21 @@ document.getElementById("sauvegarder").addEventListener("click", async function 
   // Le fichier est assemblé morceau par morceau, car les photos prennent de la place
   const debut = JSON.stringify({ application: "devis-vocal", version: 2, date: dateDuJour(), donnees }).slice(0, -1);
   const morceaux = rapports.flatMap((r, index) => [index ? "," : "", JSON.stringify(r)]);
+  return new Blob([debut, ',"rapports":[', ...morceaux, "]}"], { type: "application/json" });
+}
+
+document.getElementById("sauvegarder").addEventListener("click", async function () {
+  await enregistrerRapport(); // avant de compter les changements
+  const avant = changements;
+  const contenu = await creerSauvegarde();
+  if (!contenu) return;
   const lien = document.createElement("a");
-  lien.href = URL.createObjectURL(new Blob([debut, ',"rapports":[', ...morceaux, "]}"], { type: "application/json" }));
+  lien.href = URL.createObjectURL(contenu);
   lien.download = "devis-vocal-sauvegarde-" + dateDuJour() + ".json";
   lien.click();
   setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
 
-  ecrireMemoire("derniere-sauvegarde", dateDuJour());
-  afficherSauvegarde();
+  noterSauvegarde(avant);
   messageSauvegarde("La copie de secours est dans vos téléchargements. Ne l'ouvrez pas : elle ne se lit pas. Pour l'utiliser un jour, touchez « Restaurer un fichier ». Envoyez-vous-la par e-mail ou mettez-la dans votre Drive.", true);
 });
 
@@ -1249,33 +1262,43 @@ document.getElementById("restaurer").addEventListener("click", () => fichierSauv
 fichierSauvegarde.addEventListener("change", async function () {
   const fichier = fichierSauvegarde.files[0];
   if (!fichier) return;
-  const sauvegarde = lireSauvegarde(await fichier.text());
+  const texte = await fichier.text();
   fichierSauvegarde.value = ""; // pour pouvoir choisir le même fichier une autre fois
+  if (await restaurerTexte(texte)) location.reload();
+});
+
+// Remplace les données de l'appareil par celles d'une sauvegarde, après accord. Renvoie true si c'est fait
+async function restaurerTexte(texte) {
+  const sauvegarde = lireSauvegarde(texte);
   if (!sauvegarde) {
     messageSauvegarde("Ce fichier n'est pas une sauvegarde de Devis Vocal. Rien n'a été changé.", false);
-    return;
+    return false;
   }
   let anciens;
   try {
     anciens = await lireRapports();
   } catch (erreur) {
     messageSauvegarde("Ce navigateur ne peut pas enregistrer de rapports. Rien n'a été changé.", false);
-    return;
+    return false;
   }
   const compter = (devis, prix, achats, stock, rapports) => devis.length + " devis, " + prix.length + " prix, " + achats.length + " achat(s), " + stock.length + " article(s) en stock et " + rapports.length + " rapport(s).";
   const accord = confirm("Restaurer la sauvegarde du " + dateFrancaise(sauvegarde.date) + " ?\n\n"
     + "Elle contient : " + compter(sauvegarde.devis, sauvegarde.catalogue, sauvegarde.achats, sauvegarde.stock, sauvegarde.rapports) + "\n"
     + "Elle remplacera tout ce qui est sur cet appareil : " + compter(lireDevis(), lireListe("catalogue"), lireAchats(), lireStock(), anciens));
-  if (!accord) return;
+  if (!accord) return false;
   let reussi = false;
   try {
     await remplacerRapports(sauvegarde.rapports);
     reussi = remplacerDonnees(sauvegarde.donnees);
     if (!reussi) await remplacerRapports(anciens);
   } catch (erreur) { /* la base remet elle-même les anciens rapports */ }
-  if (reussi) location.reload();
-  else messageSauvegarde("La restauration n'a pas marché. Vos données actuelles sont gardées.", false);
-});
+  if (reussi) {
+    ecrireMemoire("derniere-sauvegarde", sauvegarde.date);
+    ecrireMemoire("a-sauver", "non");
+  }
+  if (!reussi) messageSauvegarde("La restauration n'a pas marché. Vos données actuelles sont gardées.", false);
+  return reussi;
+}
 
 // ---------- ÉCRANS ----------
 
@@ -1337,4 +1360,5 @@ afficherCatalogue();
 afficherDevis();
 demarrerMateriel();
 demarrerMetiers();
+demarrerDrive();
 afficherStock();

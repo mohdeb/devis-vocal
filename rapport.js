@@ -108,6 +108,7 @@ async function enregistrerRapport() {
   rapportModifie = false;
   try {
     await dansRapports("readwrite", (rapports) => rapports.put(copie));
+    noterChangement();
   } catch (erreur) {
     rapportModifie = true;
     messageRapport("Le rapport n'a pas pu être enregistré. Libérez de la place sur l'appareil.");

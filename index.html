@@ -488,7 +488,16 @@
         <button type="button" id="sauvegarder" class="principal">Sauvegarder</button>
         <button type="button" id="restaurer">Restaurer un fichier</button>
       </div>
-      <input type="file" id="fichier-sauvegarde" accept=".json,application/json" hidden>
+      <button type="button" id="partager-sauvegarde" hidden>Envoyer dans mon Drive</button>
+      <div id="zone-drive" hidden>
+        <h3>Google Drive</h3>
+        <p class="aide">Connectez votre compte Google une fois. L'application voit seulement ses propres fichiers, pas le reste de votre Drive.</p>
+        <p id="drive-etat"></p>
+        <button type="button" id="drive-sauver" class="principal">Sauvegarder dans Drive</button>
+        <button type="button" id="drive-restaurer">Restaurer depuis Drive</button>
+        <button type="button" id="drive-deconnecter" class="discret" hidden>Déconnecter</button>
+      </div>
+      <input type="file" id="fichier-sauvegarde" accept=".json,.txt,application/json,text/plain" hidden>
       <p id="message-sauvegarde" class="avis" role="status"></p>
     </section>
     <section class="carte">
@@ -678,6 +687,7 @@
   <script src="achats.js"></script>
   <script src="stock.js"></script>
   <script src="ticket.js"></script>
+  <script src="drive.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

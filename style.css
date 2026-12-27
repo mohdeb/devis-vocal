@@ -203,6 +203,8 @@ fieldset:disabled { opacity: 1; }
 .prestation span { min-width: 0; overflow-wrap: anywhere; }
 .prestation button { flex: none; }
 
+#zone-drive { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--bord); }
+
 /* ---------- ACHATS ---------- */
 #ticket, #formulaire-ticket { gap: 14px; }
 #formulaire-ticket, #ticket-lignes { display: grid; }

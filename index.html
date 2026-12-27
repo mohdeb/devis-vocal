@@ -12,6 +12,9 @@
   <p><label>Nom du client<br><input type="text" id="client"></label></p>
 
   <h2>Travaux</h2>
+  <p>« Parler avec l'assistant » : il te pose les questions une par une, tu réponds à voix haute.</p>
+  <p>« Dicter en une phrase » : dis par exemple « 20 mètres carrés de carrelage à 45 euros, TVA 10 ».</p>
+  <p><small>Pour comprendre ta voix, le navigateur peut l'envoyer à son fournisseur (Google pour Chrome). Évite de dicter des informations privées.</small></p>
   <!-- Les lignes du devis s'ajoutent ici -->
   <div id="lignes"></div>
   <p><button type="button" id="ajouter-ligne">+ Ajouter une ligne</button></p>
@@ -20,6 +23,9 @@
   <template id="modele-ligne">
     <fieldset class="ligne">
       <legend>Ligne</legend>
+      <p><button type="button" class="converser">🗣️ Parler avec l'assistant</button>
+        <button type="button" class="dicter">🎤 Dicter en une phrase</button></p>
+      <p class="message" role="status"></p>
       <p><label>Description<br><input type="text" class="description"></label></p>
       <p><label>Quantité<br><input type="number" class="quantite" min="0" step="any"></label></p>
       <p><label>Prix unitaire HT (€)<br><input type="number" class="prix" min="0" step="any"></label></p>
@@ -88,6 +94,322 @@
 
     // Refait le calcul à chaque changement, dans n'importe quelle ligne
     lignes.addEventListener("input", calculer);
+
+    // ---------- VOIX ----------
+
+    // Les nombres écrits en lettres : « vingt-cinq » doit donner 25
+    const NOMBRES = {
+      "zéro": 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8,
+      neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
+      vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60,
+      cent: 100, cents: 100, mille: 1000
+    };
+
+    // Les « motifs » décrivent la forme des mots à chercher dans la phrase
+    const MOT = "(?:" + Object.keys(NOMBRES).sort((a, b) => b.length - a.length).join("|") + ")(?![\\p{L}])";
+    const MOTS = MOT + "(?:[\\s-]+(?:et[\\s-]+)?" + MOT + ")*";
+    const CHIFFRES = "\\d{1,3}(?:\\s\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?";
+    const NOMBRE = "(?<![\\p{L}\\d.,])(" + CHIFFRES + "|" + MOTS + "(?:\\s+virgule\\s+" + MOTS + ")?)";
+    const UNITE = "(m²|m2|m³|m3|mètres? carrés?|mètres? cubes?|mètres? linéaires?|mètres?|ml|m|heures?|h|jours?|kg|kilos?|litres?)(?![\\p{L}\\d])";
+    const EURO = "(?:€|euros?(?!\\p{L}))";
+    const POURCENT = "(?:%|pour\\s?cents?(?!\\p{L}))";
+
+    function motif(texte) {
+      return new RegExp(texte, "iu");
+    }
+
+    // Transforme « 1 200,50 » ou « vingt-cinq » en vrai nombre
+    function lireNombre(texte) {
+      if (/\d/.test(texte)) {
+        return Number(texte.replace(/\s/g, "").replace(",", "."));
+      }
+      const [entier, decimales] = texte.toLowerCase().split(/\s+virgule\s+/);
+      let total = 0;
+      let partie = 0;
+      for (const mot of entier.split(/[\s-]+/)) {
+        if (mot === "et") continue;
+        const valeur = NOMBRES[mot];
+        if (valeur === 1000) {
+          total += (partie || 1) * 1000;
+          partie = 0;
+        } else if (valeur === 100) {
+          partie = (partie || 1) * 100;
+        } else if (valeur === 20 && partie % 100 === 4) {
+          partie += 76; // quatre-vingts
+        } else {
+          partie += valeur;
+        }
+      }
+      total += partie;
+      return decimales ? Number(total + "." + lireNombre(decimales)) : total;
+    }
+
+    // Découpe une phrase : « 20 m² de carrelage à 45 euros TVA 10 »
+    // Chaque information trouvée est retirée ; ce qui reste devient la description
+    function analyser(phrase) {
+      const resultat = {};
+      let reste = phrase.replace(/\s+/g, " ").replace(/(\d) virgule (\d)/gi, "$1,$2").trim();
+
+      function extraire(texteMotif) {
+        const trouve = reste.match(motif(texteMotif));
+        if (trouve) reste = reste.replace(trouve[0], " ").replace(/\s+/g, " ").trim();
+        return trouve;
+      }
+
+      // 1. La TVA
+      if (extraire("(?:sans|pas de|hors)\\s+(?:la\\s+)?TVA(?!\\p{L})")) {
+        resultat.tva = 0;
+      } else {
+        const tva = extraire(NOMBRE + "\\s*" + POURCENT + "\\s*(?:de\\s+)?TVA(?!\\p{L})")
+          || extraire("(?<!\\p{L})TVA\\s*(?:à|a|de)?\\s*" + NOMBRE + "\\s*" + POURCENT + "?");
+        if (tva) resultat.tva = lireNombre(tva[1]);
+      }
+
+      // 2. Le prix, avec les centimes éventuels (« 45 euros 50 »)
+      resultat.ttc = Boolean(extraire("(?<!\\p{L})(?:TTC|toutes taxes(?: comprises)?)(?!\\p{L})"));
+      extraire("(?<!\\p{L})(?:HT|hors taxes?)(?!\\p{L})");
+      const avant = "(?:(?<!\\p{L})(?:au prix de|prix unitaire(?: de)?|prix(?: de)?|à|a|pour)\\s+)?";
+      const apres = "(?:\\s*(?:l'unité|(?:la |par )?pièce|chacune?|(?:le |la |du |de l'|l'|par |/ ?)" + UNITE + "))?";
+      // « 35 € 50 mètres carrés » : ici, 50 est une quantité et pas des centimes
+      const centimes = "(?:\\s*(?:et\\s+)?(\\d{1,2})(?:\\s*centimes?(?!\\p{L})|(?=\\s*(?:$|[,;]|le |la |du |de l|l'|par |/|pièce|chac))))?";
+      const prix = extraire(avant + NOMBRE + "\\s*" + EURO + "" + centimes + apres)
+        || extraire("(?<!\\p{L})à\\s+" + NOMBRE + "$");
+      if (prix) {
+        resultat.prix = lireNombre(prix[1]);
+        if (prix[2] && Number.isInteger(resultat.prix)) {
+          resultat.prix = Number(resultat.prix + "." + prix[2].padStart(2, "0"));
+        }
+      }
+
+      // 3. La quantité, avec son unité si elle est dite
+      const quantite = extraire(NOMBRE + "\\s*" + UNITE) || extraire("^" + NOMBRE);
+      if (quantite) resultat.quantite = lireNombre(quantite[1]);
+
+      // 4. La description : le reste, sans les petits mots aux extrémités
+      reste = reste.replace(/^[\s,.;:]+|[\s,.;:]+$/g, "")
+        .replace(/^(?:de |du |des |d'|d’)/i, "")
+        .replace(/[\s,.;:]+(?:à|avec|et|plus|de|pour)$/i, "");
+      if (reste) {
+        resultat.description = reste[0].toUpperCase() + reste.slice(1);
+        if (quantite && quantite[2]) resultat.description += " (" + quantite[2] + ")";
+      }
+      return resultat;
+    }
+
+    // Remplit la ligne et indique ce qu'il reste à compléter
+    function remplir(ligne, phrase) {
+      const infos = analyser(phrase);
+      const manque = [];
+
+      if (infos.description) ligne.querySelector(".description").value = infos.description;
+      else manque.push("la description");
+
+      if (infos.quantite !== undefined) ligne.querySelector(".quantite").value = infos.quantite;
+      else manque.push("la quantité");
+
+      // Un prix TTC n'est pas recopié : la case attend un prix HT
+      if (infos.prix !== undefined && !infos.ttc) ligne.querySelector(".prix").value = infos.prix;
+      else manque.push(infos.ttc ? "le prix HT (tu as dit TTC)" : "le prix");
+
+      if (infos.tva !== undefined) {
+        const choix = [...ligne.querySelector(".tva").options].find((option) => Number(option.value) === infos.tva);
+        if (choix) choix.selected = true;
+        else manque.push("la TVA (taux " + infos.tva + " % non proposé)");
+      }
+
+      calculer();
+      ligne.querySelector(".message").textContent = "J'ai entendu : « " + phrase + " ». "
+        + (manque.length ? "À compléter : " + manque.join(", ") + "." : "Vérifie les cases et la TVA.");
+    }
+
+    // L'outil de reconnaissance vocale du navigateur (absent de certains navigateurs)
+    const Reconnaissance = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let session = null; // la dictée ou la conversation en cours, s'il y en a une
+
+    const ERREURS = {
+      "not-allowed": "Le micro est bloqué. Autorise-le dans les réglages du site, puis réessaie.",
+      "service-not-allowed": "La dictée est bloquée sur cet appareil ou ce navigateur.",
+      "audio-capture": "Aucun micro trouvé.",
+      "network": "La dictée a besoin d'Internet. Vérifie ta connexion."
+    };
+
+    // Écoute une phrase. Le navigateur propose parfois plusieurs versions de ce qu'il a entendu
+    function ecouter() {
+      return new Promise(function (fini) {
+        const reponse = { phrases: [], erreur: "" };
+        const reco = new Reconnaissance();
+        reco.lang = "fr-FR";
+        reco.maxAlternatives = 5;
+        reco.onresult = function (evenement) {
+          reponse.phrases = Array.from(evenement.results[0], (version) => version.transcript);
+        };
+        reco.onerror = function (evenement) {
+          reponse.erreur = ERREURS[evenement.error] || "";
+        };
+        reco.onend = function () {
+          fini(reponse);
+        };
+        session.reco = reco;
+        reco.start();
+      });
+    }
+
+    // Dit un texte à voix haute, et attend la fin pour que le micro n'entende pas l'assistant
+    function parler(texte) {
+      return new Promise(function (fini) {
+        if (!window.speechSynthesis) return fini();
+        const voix = new SpeechSynthesisUtterance(texte);
+        voix.lang = "fr-FR";
+        // Sécurité : si le navigateur ne signale pas la fin, on continue quand même
+        const secours = setTimeout(function () {
+          speechSynthesis.cancel();
+          fini();
+        }, 4000 + texte.length * 120);
+        voix.onend = voix.onerror = function () {
+          clearTimeout(secours);
+          fini();
+        };
+        session.voix = voix;
+        speechSynthesis.speak(voix);
+      });
+    }
+
+    // Démarre une dictée ou une conversation ; un nouvel appui l'arrête
+    async function lancer(ligne, bouton, travail) {
+      const message = ligne.querySelector(".message");
+      if (!Reconnaissance) {
+        message.textContent = "La voix ne marche pas dans ce navigateur. Essaie avec Chrome.";
+        return;
+      }
+      if (session) {
+        session.arretee = true;
+        if (session.reco) session.reco.stop();
+        if (window.speechSynthesis) speechSynthesis.cancel();
+        return;
+      }
+
+      const texteBouton = bouton.textContent;
+      session = { arretee: false };
+      bouton.textContent = "⏹ Arrêter";
+      try {
+        await travail(ligne, message);
+      } catch (erreur) {
+        message.textContent = "La voix n'a pas marché. Réessaie.";
+      } finally {
+        session = null;
+        bouton.textContent = texteBouton;
+      }
+    }
+
+    // Mode rapide : tout en une phrase
+    async function dicter(ligne, message) {
+      message.textContent = "J'écoute…";
+      const { phrases, erreur } = await ecouter();
+      if (phrases.length) remplir(ligne, phrases[0]);
+      else message.textContent = erreur || "Je n'ai rien compris. Réessaie.";
+    }
+
+    // Cherche un nombre dans une réponse courte : « à 25 € », « 2 et demi »
+    function nombreDans(phrase) {
+      const texte = phrase.replace(/(\d) virgule (\d)/gi, "$1,$2").replace(/(\d) et demie?/gi, "$1,5");
+      const trouve = texte.match(motif(NOMBRE));
+      return trouve ? lireNombre(trouve[1]) : undefined;
+    }
+
+    // Les questions de l'assistant, dans l'ordre.
+    // « noter » remplit la case et renvoie true si la réponse est comprise
+    const QUESTIONS = [
+      {
+        question: "Quelle est la description ?",
+        aide: "Dis par exemple : peinture mur.",
+        noter(ligne, phrase) {
+          const texte = phrase.trim().replace(/[.,;:]+$/, "");
+          if (!texte) return false;
+          ligne.querySelector(".description").value = texte[0].toUpperCase() + texte.slice(1);
+          return true;
+        }
+      },
+      {
+        question: "Quelle quantité ?",
+        aide: "Dis un nombre, par exemple : 50 mètres carrés.",
+        noter(ligne, phrase) {
+          const nombre = nombreDans(phrase);
+          if (!nombre) return false;
+          ligne.querySelector(".quantite").value = nombre;
+          const unite = phrase.match(motif(NOMBRE + "\\s*(?:et demie?\\s*)?" + UNITE));
+          if (unite) ligne.querySelector(".description").value += " (" + unite[2] + ")";
+          return true;
+        }
+      },
+      {
+        question: "Quel est le prix unitaire hors taxes ?",
+        aide: "Dis un prix hors taxes, par exemple : 25 euros.",
+        noter(ligne, phrase) {
+          const infos = analyser("à " + phrase.replace(/^\s*(?:à|a)\s+/i, ""));
+          const prix = infos.prix === undefined ? nombreDans(phrase) : infos.prix;
+          if (infos.ttc || prix === undefined) return false;
+          ligne.querySelector(".prix").value = prix;
+          return true;
+        }
+      },
+      {
+        question: "Quel est le pourcentage de TVA ?",
+        aide: "Tu peux dire : 20, 10, 5 virgule 5, ou pas de TVA.",
+        noter(ligne, phrase) {
+          const sansTva = motif("(?<!\\p{L})(?:pas|sans|aucune|non)(?!\\p{L})").test(phrase);
+          const taux = sansTva ? 0 : nombreDans(phrase);
+          const choix = [...ligne.querySelector(".tva").options].find((option) => Number(option.value) === taux);
+          if (!choix) return false;
+          choix.selected = true;
+          return true;
+        }
+      }
+    ];
+
+    // Mode conversation : l'assistant pose une question, écoute, remplit, puis passe à la suivante
+    async function converser(ligne, message) {
+      for (const { question, aide, noter } of QUESTIONS) {
+        let compris = false;
+
+        for (let essai = 1; essai <= 3 && !compris; essai++) {
+          const texte = essai === 1 ? question : "Je n'ai pas compris. " + aide;
+          message.textContent = "🔊 " + texte;
+          await parler(texte);
+          if (session.arretee) break;
+
+          message.textContent = "🎤 " + texte + " À toi, j'écoute…";
+          const { phrases, erreur } = await ecouter();
+          if (session.arretee) break;
+          if (erreur) {
+            message.textContent = erreur;
+            return;
+          }
+          // On garde la première version qui a du sens
+          compris = phrases.some((phrase) => noter(ligne, phrase));
+          calculer();
+        }
+
+        if (!compris) {
+          message.textContent = session.arretee
+            ? "Conversation arrêtée. Les réponses déjà données sont gardées."
+            : "Je n'ai pas compris. Termine la ligne au clavier, ou recommence.";
+          return;
+        }
+      }
+
+      const ht = arrondir(Number(ligne.querySelector(".quantite").value) * Number(ligne.querySelector(".prix").value));
+      const ttc = arrondir(ht + arrondir(ht * Number(ligne.querySelector(".tva").value) / 100));
+      const bilan = "C'est noté. Total de la ligne : " + enEuros(ttc) + " toutes taxes comprises. Vérifie les cases.";
+      message.textContent = "✅ " + bilan;
+      await parler(bilan);
+    }
+
+    lignes.addEventListener("click", function (evenement) {
+      const bouton = evenement.target;
+      const ligne = bouton.closest(".ligne");
+      if (bouton.matches(".converser")) lancer(ligne, bouton, converser);
+      if (bouton.matches(".dicter")) lancer(ligne, bouton, dicter);
+    });
 
     // Le devis commence avec une ligne vide
     ajouterLigne();

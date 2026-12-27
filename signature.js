@@ -67,6 +67,13 @@ function brancherToile(toile, ouverte, fini) {
 
 // ----- L'écran de signature du devis
 
+// Ce que le client a accepté, écrit au-dessus de sa signature
+function texteSignature(contenu, signature) {
+  return "Bon pour accord. Signé le " + signature.date + " par " + signature.nom + "."
+    + (contenu.retractation ? " Le client a lu l'information sur son droit de rétractation." : "")
+    + (signature.immediat ? " " + signature.immediat : "");
+}
+
 const nomSignataire = document.getElementById("signature-nom");
 const accordClient = document.getElementById("signature-accord");
 let devisASigner = null; // le devis affiché
@@ -89,6 +96,7 @@ function ouvrirSignature(numero) {
   devisASigner = devis;
   nomSignataire.value = devis.client;
   accordClient.checked = false;
+  document.getElementById("signature-immediat").checked = false;
   cadreDevis.vider();
   messageSignature("");
   afficherSignature();
@@ -121,11 +129,24 @@ function afficherSignature() {
   ecrire("signature-tva", enEuros(totaux.tva));
   ecrire("signature-ttc", enEuros(totaux.ttc));
 
+  const avecRetractation = Boolean(contenu.retractation);
+  document.getElementById("signature-retractation").hidden = !avecRetractation;
+  if (avecRetractation) remplirRetractation(document.getElementById("signature-texte-retractation"), contenu);
+  document.getElementById("signature-choix-immediat").hidden = !avecRetractation;
+  document.getElementById("signature-sans-retractation").hidden = avecRetractation;
+  ecrire("signature-texte-accord", avecRetractation
+    ? "J'ai lu ce devis et l'information sur mon droit de rétractation. J'accepte le devis : bon pour accord."
+    : "J'ai lu ce devis et je l'accepte : bon pour accord.");
+
   document.getElementById("signature-expire").hidden = Boolean(signature) || !estExpire(devisASigner);
   document.getElementById("signature-a-faire").hidden = Boolean(signature);
   document.getElementById("signature-faite").hidden = !signature;
   if (signature) {
-    ecrire("signature-resume", "Bon pour accord. Signé le " + signature.date + " par " + signature.nom + ".");
+    ecrire("signature-resume", texteSignature(contenu, signature));
+    const delais = delaisRetractation(devisASigner);
+    ecrire("signature-delais", delais ? "Pour l'artisan : le client peut se rétracter jusqu'au " + dateFrancaise(delais.fin)
+      + " inclus, ou plus tard si ce jour est un week-end ou un jour férié. Ne demandez aucun paiement avant le " + dateFrancaise(delais.paiement) + "."
+      + (signature.immediat ? "" : " Le client n'a pas demandé de commencer avant la fin de ce délai.") : "");
     document.getElementById("signature-image").src = signature.image;
   }
 }
@@ -152,6 +173,9 @@ document.getElementById("signature-valider").addEventListener("click", function 
     return;
   }
   const signature = { nom: nomSignataire.value.trim(), date: maintenant(), image: cadreDevis.image() };
+  if (contenu.retractation && document.getElementById("signature-immediat").checked) {
+    signature.immediat = document.getElementById("signature-texte-immediat").textContent.trim(); // le texte exact accepté
+  }
   modifierDevis(numero, function (d) {
     d.signature = signature;
     d.etat = "accepte";
@@ -163,7 +187,7 @@ document.getElementById("signature-valider").addEventListener("click", function 
   }
   devisASigner = enregistre;
   afficherSignature();
-  messageSignature("Le devis est signé et accepté. Créez le PDF pour en donner un exemplaire au client.", true);
+  messageSignature("Le devis est signé et accepté. Créez le PDF et donnez-le au client sur papier, ou par e-mail s'il est d'accord.", true);
 });
 
 document.getElementById("signature-annuler").addEventListener("click", function () {

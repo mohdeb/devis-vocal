@@ -165,6 +165,9 @@ fieldset:disabled { opacity: 1; }
 .recap .grand-total { color: var(--nuit); font-size: 1.125rem; font-weight: 700; }
 .case { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 1rem; }
 .case input { flex: none; width: 24px; min-height: 24px; height: 24px; margin: 0; }
+.formulaire-retractation { display: grid; gap: 8px; padding: 12px; border: 1px dashed #7b8799; border-radius: 8px; }
+.formulaire-retractation ul { display: grid; gap: 10px; margin: 0; padding-left: 18px; }
+#signature-texte-retractation { margin-top: 12px; display: grid; gap: 10px; font-size: 0.875rem; }
 #signature-image { display: block; width: 100%; max-width: 360px; }
 #signature-a-faire, #signature-faite { gap: 14px; }
 
@@ -242,6 +245,11 @@ fieldset:disabled { opacity: 1; }
   .pdf .totaux { width: 80mm; margin: 6mm 0 8mm auto; }
   .pdf .ttc td { border: 0; background: #14213d; color: #fff; font-size: 12.5pt; font-weight: 700; }
   .pdf .signature { min-height: 30mm; margin-top: 7mm; padding: 4mm; border: 0.75pt solid #5b6677; border-radius: 2mm; }
+  .pdf .page-retractation { break-before: page; font-size: 9.5pt; }
+  .pdf .page-retractation p { margin-bottom: 2mm; }
+  .pdf .page-retractation h2 { margin-top: 3mm; color: #14213d; font-size: 11pt; }
+  .pdf .formulaire-retractation { display: block; margin-top: 6mm; padding: 4mm; }
+  .pdf .formulaire-retractation li { margin-bottom: 5mm; }
   .pdf .partie { margin-bottom: 6mm; }
   .pdf h2 { break-after: avoid; }
   .pdf .pdf-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-top: 2mm; }

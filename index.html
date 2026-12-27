@@ -74,6 +74,8 @@
         <label>Date<input type="date" id="date"></label>
         <label>Validité <small>en jours</small><input type="number" id="validite" min="1" value="30" inputmode="numeric"></label>
       </div>
+      <label class="case"><input type="checkbox" id="retractation" checked>Le client est un particulier et signe chez lui, ou ailleurs que dans mes locaux</label>
+      <p class="aide">Case cochée : le PDF contient l'information sur les 14 jours de rétractation et le formulaire. Dans ce cas, aucun paiement n'est permis pendant les 7 jours après la signature : vérifiez vos mentions sur l'acompte. Pour un dépannage urgent, les règles sont différentes : renseignez-vous.</p>
     </section>
 
     <section class="carte recap">
@@ -129,21 +131,28 @@
       <p class="grand-total">Total TTC<span id="signature-ttc"></span></p>
       <div id="signature-mentions" class="texte aide"></div>
     </section>
+    <section id="signature-retractation" class="carte" hidden>
+      <h2>Droit de rétractation</h2>
+      <p>Le client a 14 jours pour changer d'avis, sans donner de raison.</p>
+      <details><summary>Lire l'information et le formulaire</summary><div id="signature-texte-retractation"></div></details>
+    </section>
     <section id="signature-a-faire" class="carte">
       <h2>Accord du client</h2>
       <p class="aide">Relisez le devis avec le client, puis donnez-lui le téléphone. Après la signature, le devis ne peut plus être modifié.</p>
       <label>Nom du signataire<input type="text" id="signature-nom" autocomplete="off"></label>
-      <label class="case"><input type="checkbox" id="signature-accord">J'ai lu ce devis et je l'accepte : bon pour accord.</label>
+      <label class="case"><input type="checkbox" id="signature-accord"><span id="signature-texte-accord"></span></label>
+      <div id="signature-choix-immediat"><p class="aide">Facultatif, au choix du client :</p><label class="case"><input type="checkbox" id="signature-immediat"><span id="signature-texte-immediat">Je demande que les travaux commencent avant la fin du délai de rétractation de 14 jours. Si je me rétracte ensuite, je paierai la part déjà réalisée. Je perdrai mon droit de rétractation une fois les travaux entièrement terminés.</span></label></div>
       <div class="signataire">
         <canvas id="signature-toile" width="600" height="240" role="img" aria-label="Cadre de signature"></canvas>
         <div class="entete"><span class="aide">Signez avec le doigt dans le cadre.</span><button type="button" id="signature-recommencer" class="discret">Recommencer</button></div>
       </div>
       <button type="button" id="signature-valider" class="principal">Valider la signature</button>
-      <p class="aide">Pour l'artisan : un particulier qui signe chez lui a en général 14 jours pour changer d'avis, et il faut l'en informer par écrit. Renseignez-vous avant de demander un acompte ou de commencer.</p>
+      <p id="signature-sans-retractation" class="aide">Pour l'artisan : ce devis ne contient pas l'information sur la rétractation. Si le client est un particulier et signe chez lui, cochez d'abord la case dans l'écran Devis et refaites le devis.</p>
     </section>
     <section id="signature-faite" class="carte" hidden>
       <h2>Devis signé</h2>
       <p id="signature-resume"></p>
+      <p id="signature-delais" class="avis"></p>
       <img id="signature-image" alt="Signature du client">
       <button type="button" id="signature-pdf" class="principal">Créer le PDF signé</button>
       <button type="button" id="signature-annuler" class="discret">Effacer la signature</button>
@@ -601,7 +610,9 @@
     </table>
     <table class="totaux bloc"><tbody id="pdf-totaux"></tbody></table>
     <p class="texte" id="pdf-mentions"></p>
+    <p id="pdf-avis-retractation" hidden>Le client dispose d'un délai de rétractation de quatorze jours. L'information complète et le formulaire sont sur la page suivante.</p>
     <div class="signature bloc"><p id="pdf-signature"></p><img id="pdf-signature-image" alt="" hidden></div>
+    <div id="pdf-retractation" class="page-retractation" hidden></div>
   </section>
 
   <!-- Le rapport imprimable -->
@@ -627,6 +638,7 @@
     </div>
   </section>
 
+  <script src="retractation.js"></script>
   <script src="signature.js"></script>
   <script src="rapport.js"></script>
   <script src="materiel.js"></script>

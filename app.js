@@ -684,18 +684,21 @@ function lireLignes() {
 }
 
 // Liste ce qui manque dans les informations de l'entreprise
-function manqueEntreprise() {
+function manqueEntreprise(avecContact = false) {
   const manque = [];
   if (!texteDe("ent-nom")) manque.push("le nom de l'entreprise");
   if (!texteDe("ent-adresse")) manque.push("l'adresse de l'entreprise");
   if (!/^\d{14}$/.test(texteDe("ent-siret").replace(/\s/g, ""))) manque.push("le SIRET (14 chiffres)");
+  if (avecContact && !texteDe("ent-telephone")) manque.push("le téléphone de l'entreprise");
+  if (avecContact && !texteDe("ent-email")) manque.push("l'e-mail de l'entreprise");
   if (manque.length) manque[manque.length - 1] += " (à compléter dans l'écran Entreprise)";
   return manque;
 }
 
 // Liste ce qui manque avant de créer le PDF
 function verifier() {
-  const manque = manqueEntreprise();
+  // Le téléphone et l'e-mail sont obligatoires dans l'information sur la rétractation
+  const manque = manqueEntreprise(document.getElementById("retractation").checked);
   if (!texteDe("numero")) manque.push("le numéro du devis");
   if (!texteDe("date")) manque.push("la date");
   if (!(Number(texteDe("validite")) > 0)) manque.push("la durée de validité");
@@ -740,6 +743,7 @@ function lireContenu() {
     adresse: texteDe("client-adresse"),
     chantier: texteDe("chantier") || texteDe("client-adresse"),
     mentions: [assurance && "Assurance décennale : " + assurance, texteDe("ent-mentions")].filter(Boolean).join("\n"),
+    retractation: document.getElementById("retractation").checked ? contactRetractation() : "",
     lignes: lireLignes()
   };
 }
@@ -771,8 +775,12 @@ function remplirPdf(contenu, signature) {
   ecrire("pdf-client", contenu.client + "\n" + contenu.adresse);
   ecrire("pdf-chantier", contenu.chantier);
   ecrire("pdf-mentions", contenu.mentions);
-  ecrire("pdf-signature", signature ? "Bon pour accord. Signé le " + signature.date + " par " + signature.nom + "."
+  ecrire("pdf-signature", signature ? texteSignature(contenu, signature)
     : "Date et signature du client, précédées de la mention « Bon pour accord » :");
+  document.getElementById("pdf-avis-retractation").hidden = !contenu.retractation;
+  const zoneRetractation = document.getElementById("pdf-retractation");
+  zoneRetractation.hidden = !contenu.retractation;
+  if (contenu.retractation) remplirRetractation(zoneRetractation, contenu);
   const image = document.getElementById("pdf-signature-image");
   image.hidden = !signature;
   if (signature && image.src !== signature.image) image.src = signature.image;
@@ -967,6 +975,8 @@ function creerCarte(devis) {
   trouver("devis-infos").textContent = "Devis n° " + devis.numero + " du " + dateFrancaise(devis.date) + ", montant TTC"
     + (devis.relances.length ? ". Relancé le " + devis.relances.map(dateFrancaise).join(", ") : "")
     + (devis.signature ? ". Signé le " + devis.signature.date : "");
+  const delais = delaisRetractation(devis);
+  if (delais && delais.fin >= dateDuJour()) trouver("devis-infos").textContent += ". Le client peut se rétracter jusqu'au " + dateFrancaise(delais.fin);
   // Les devis créés avant cet ajout n'ont pas de résumé des travaux
   trouver("devis-travaux").textContent = devis.travaux ? "Travaux : " + devis.travaux : "";
   trouver("devis-alerte").textContent = [aRelancer(devis) && "À relancer",
@@ -1123,9 +1133,9 @@ function lireSauvegarde(texte) {
     const estImage = (valeur) => estTexte(valeur) && /^data:image\/(jpeg|png);base64,/.test(valeur);
     const estDate = (valeur) => estTexte(valeur) && /^\d{4}-\d{2}-\d{2}$/.test(valeur);
     const estContenu = (c) => [c.numero, c.entreprise, c.infos, c.client, c.adresse, c.chantier, c.mentions].every(estTexte)
-      && estDate(c.date) && Number.isFinite(c.validite)
+      && estDate(c.date) && Number.isFinite(c.validite) && estTexte(c.retractation ?? "")
       && c.lignes.every((l) => estTexte(l.description) && [l.quantite, l.prix, l.taux, l.ht, l.tva].every(Number.isFinite));
-    const estSignature = (s) => estImage(s.image) && estTexte(s.date) && estTexte(s.nom);
+    const estSignature = (s) => estImage(s.image) && estTexte(s.date) && estTexte(s.nom) && estTexte(s.immediat ?? "");
     const valable = application === "devis-vocal" && estDate(date)
       && Object.values(donnees).every(estTexte)
       && devis.every((d) => estTexte(d.numero) && estTexte(d.client) && estDate(d.date) && Number.isFinite(d.ttc)

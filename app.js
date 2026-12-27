@@ -1209,6 +1209,7 @@ function afficherEcran() {
   const menu = ["achats", "stock"].includes(ecran) ? "materiel" : ["rapport", "signature"].includes(ecran) ? "suivi" : ecran; // ils font partie de « Mes devis »
   document.body.dataset.ecran = ecran; // choisit aussi le document à imprimer
   if (session) arreterConversation();
+  if (ecran !== "achats") fermerTicket();
   for (const vue of document.querySelectorAll(".vue")) vue.hidden = vue.id !== "vue-" + ecran;
   for (const lien of document.querySelectorAll(".menu a")) {
     if (lien.hash === "#" + menu) lien.setAttribute("aria-current", "page");

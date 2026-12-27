@@ -34,7 +34,7 @@ function changerQuantite(id, difference) {
 function ajouterAuStock({ article, quantite, unite }) {
   const existant = lireStock().find((a) => cleStock(a) === cleStock({ article, unite }));
   return existant ? changerQuantite(existant.id, quantite)
-    : ecrireStock([...lireStock(), { id: Date.now(), article, unite, quantite, mini: 0 }]);
+    : ecrireStock([...lireStock(), { id: Math.max(Date.now(), ...lireStock().map((a) => a.id + 1)), article, unite, quantite, mini: 0 }]);
 }
 
 // ----- Formulaire

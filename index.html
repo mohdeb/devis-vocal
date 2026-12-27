@@ -304,6 +304,40 @@
   <main id="vue-achats" class="vue" hidden>
     <div class="entete"><h1>Achats</h1><a href="#materiel">Matériel</a></div>
     <label>Chantier<select id="achat-chantier"></select></label>
+    <section id="ticket" class="carte">
+      <h2>Lire un ticket en photo</h2>
+      <p class="aide">Posez le ticket bien à plat, avec une bonne lumière, et cadrez-le de près. La photo reste sur votre appareil.</p>
+      <div class="choix-photos">
+        <button type="button" data-ouvre="ticket-prendre"><svg><use href="#i-photo"/></svg>Prendre</button>
+        <button type="button" data-ouvre="ticket-choisir">Choisir</button>
+      </div>
+      <input type="file" id="ticket-prendre" accept="image/*" capture="environment" hidden>
+      <input type="file" id="ticket-choisir" accept="image/*" hidden>
+      <p id="message-ticket" class="avis" role="status"></p>
+      <button type="button" id="ticket-arreter" class="discret" hidden>Arrêter la lecture</button>
+      <form id="formulaire-ticket" novalidate hidden>
+        <details id="ticket-voir"><summary>Voir la photo</summary><img id="ticket-photo" alt="Photo du ticket"></details>
+        <div class="deux">
+          <label>Magasin<input type="text" id="ticket-magasin" list="magasins-connus" autocomplete="off"></label>
+          <label>Date<input type="date" id="ticket-date"></label>
+        </div>
+        <label>Prix écrits sur le ticket
+          <select id="ticket-taxe">
+            <option value="20">TTC, avec 20 % de TVA</option>
+            <option value="10">TTC, avec 10 % de TVA</option>
+            <option value="5.5">TTC, avec 5,5 % de TVA</option>
+            <option value="0">HT</option>
+          </select>
+        </label>
+        <p class="aide">Laissez les prix comme sur le ticket : l'application les enregistre en HT.</p>
+        <div id="ticket-lignes"></div>
+        <button type="button" id="ticket-ajouter" class="ajout"><svg><use href="#i-plus"/></svg>Ajouter une ligne</button>
+        <p id="ticket-controle" class="avis" role="status"></p>
+        <label class="case"><input type="checkbox" id="ticket-stock">Ajouter ces quantités à mon stock</label>
+        <button type="submit" id="ticket-enregistrer" class="principal"></button>
+        <button type="button" id="ticket-annuler" class="discret">Annuler</button>
+      </form>
+    </section>
     <form id="formulaire-achat" class="carte" novalidate>
       <h2 id="titre-achat">Noter un achat</h2>
       <label>Article <small>avec la marque, pour bien comparer</small><input type="text" id="achat-article" list="articles-connus" autocomplete="off"></label>
@@ -425,6 +459,7 @@
       <label>Voix<select id="choix-voix"></select></label>
       <button type="button" id="ecouter-voix"><svg><use href="#i-son"/></svg>Écouter</button>
       <p class="aide">Voix de Pierre : <a href="https://github.com/marytts/upmc-pierre-data">données UPMC Pierre</a>, générée avec Piper. Fichiers audio sous licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>.</p>
+      <p class="aide">Lecture des tickets : <a href="https://github.com/naptha/tesseract.js">Tesseract.js</a>, sous <a href="ocr/LICENCE.txt">licence Apache 2.0</a>.</p>
     </section>
     <p id="installation-iphone" class="avis" hidden>Pour installer l'application sur iPhone : dans Safari, touchez Partager, puis « Sur l'écran d'accueil ».</p>
   </main>
@@ -482,6 +517,19 @@
         </span>
       </div>
     </article>
+  </template>
+
+  <!-- Modèle d'une ligne lue sur un ticket -->
+  <template id="modele-ticket">
+    <div class="ticket-ligne">
+      <label>Article<input type="text" class="ticket-article" list="articles-connus" autocomplete="off"></label>
+      <div class="trois">
+        <label>Quantité<input type="number" class="ticket-quantite" min="0" step="any" inputmode="decimal"></label>
+        <label>Unité<select class="ticket-unite"></select></label>
+        <label>Prix <small>€</small><input type="number" class="ticket-prix" min="0" step="any" inputmode="decimal"></label>
+      </div>
+      <button type="button" class="discret"><svg><use href="#i-corbeille"/></svg>Supprimer</button>
+    </div>
   </template>
 
   <!-- Modèle d'un article du stock -->
@@ -584,6 +632,7 @@
   <script src="materiel.js"></script>
   <script src="achats.js"></script>
   <script src="stock.js"></script>
+  <script src="ticket.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

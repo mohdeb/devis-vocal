@@ -180,6 +180,13 @@ fieldset:disabled { opacity: 1; }
 #mat-piece[open] > *:not(summary) { margin-top: 12px; }
 
 /* ---------- ACHATS ---------- */
+#ticket, #formulaire-ticket { gap: 14px; }
+#formulaire-ticket, #ticket-lignes { display: grid; }
+#ticket-lignes { gap: 12px; }
+.ticket-ligne { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--bord); border-radius: 10px; }
+.ticket-ligne button { justify-self: end; }
+#ticket-photo { display: block; max-width: 100%; border: 1px solid var(--bord); border-radius: 8px; }
+#ticket-voir[open] img { margin-top: 12px; }
 #liste-achats, #comparer-liste, #liste-stock { display: grid; gap: 12px; }
 .achat .entete:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 0; }
 .achat .tarif-tva { width: 100%; }

@@ -156,6 +156,18 @@ fieldset { display: grid; gap: 20px; min-width: 0; margin: 0; padding: 0; border
 :disabled { opacity: 0.65; cursor: default; }
 fieldset:disabled { opacity: 1; }
 
+/* ---------- SIGNATURE DU DEVIS ---------- */
+.texte { white-space: pre-line; overflow-wrap: anywhere; }
+.lignes-signees { display: grid; gap: 10px; margin: 0; padding: 12px 0; border-block: 1px solid var(--bord); list-style: none; }
+.lignes-signees li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-variant-numeric: tabular-nums; }
+.lignes-signees span { min-width: 0; overflow-wrap: anywhere; }
+.lignes-signees small { grid-column: 1 / -1; }
+.recap .grand-total { color: var(--nuit); font-size: 1.125rem; font-weight: 700; }
+.case { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 1rem; }
+.case input { flex: none; width: 24px; min-height: 24px; height: 24px; margin: 0; }
+#signature-image { display: block; width: 100%; max-width: 360px; }
+#signature-a-faire, #signature-faite { gap: 14px; }
+
 /* ---------- GRANDS ÉCRANS ---------- */
 @media (min-width: 800px) {
   body { padding-bottom: 0; }

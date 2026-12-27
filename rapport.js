@@ -1,6 +1,6 @@
 // ---------- RAPPORT DE FIN DE CHANTIER ----------
 // Un rapport par devis : photos, remarques et signatures.
-// Ce fichier est lu avant app.js, et utilise ses petites fonctions (texteDe, dateDuJour…)
+// Ce fichier est lu après signature.js et avant app.js, et utilise leurs petites fonctions
 
 const PHOTOS_MAX = 20;
 const COTE_PHOTO = 1280; // les photos sont réduites, pour ne pas remplir le téléphone
@@ -84,11 +84,7 @@ async function ouvrirRapport(numero) {
   vueRapport.inert = false;
 }
 
-// Le numéro écrit dans l'adresse : #rapport=2026-001
-function numeroDuRapport() {
-  const [ecran, numero] = location.hash.slice(1).split("=");
-  return ecran === "rapport" ? decodeURIComponent(numero || "") : "";
-}
+const numeroDuRapport = () => numeroDemande("rapport");
 
 function messageRapport(texte, bon = false) {
   const message = document.getElementById("message-rapport");
@@ -241,25 +237,13 @@ function verrouillerRapport() {
 function preparerSignature(bloc) {
   const qui = bloc.dataset.qui;
   const toile = bloc.querySelector("canvas");
-  const dessin = toile.getContext("2d");
   const nom = bloc.querySelector("input");
   const effacer = bloc.querySelector("button");
   const etat = bloc.querySelector(".aide");
-  let point = null;      // dernier point du trait en cours
-  let longueur = 0;      // un simple appui par erreur n'est pas une signature
   let ouverte = true;    // une signature déjà enregistrée doit être effacée avant d'en refaire une
 
-  function position(evenement) {
-    const cadre = toile.getBoundingClientRect();
-    return {
-      x: (evenement.clientX - cadre.left) * toile.width / cadre.width,
-      y: (evenement.clientY - cadre.top) * toile.height / cadre.height
-    };
-  }
-  function vider() {
-    dessin.clearRect(0, 0, toile.width, toile.height);
-    longueur = 0;
-  }
+  const cadre = brancherToile(toile, () => ouverte && rapport, finirTrait);
+
   function afficherEtat() {
     const signature = rapport.signatures[qui];
     etat.textContent = signature ? "Signé le " + signature.date : "Signez avec le doigt dans le cadre.";
@@ -268,42 +252,18 @@ function preparerSignature(bloc) {
     verrouillerRapport();
   }
 
-  toile.addEventListener("pointerdown", function (evenement) {
-    if (!ouverte || !rapport) return;
-    if (session) arreterConversation(); // la dictée ne doit plus rien ajouter
-    toile.setPointerCapture(evenement.pointerId);
-    point = position(evenement);
-  });
-  toile.addEventListener("pointermove", function (evenement) {
-    if (!point) return;
-    const suite = position(evenement);
-    dessin.lineWidth = 4;
-    dessin.lineCap = "round";
-    dessin.strokeStyle = "#14213d";
-    dessin.beginPath();
-    dessin.moveTo(point.x, point.y);
-    dessin.lineTo(suite.x, suite.y);
-    dessin.stroke();
-    longueur += Math.hypot(suite.x - point.x, suite.y - point.y);
-    point = suite;
-  });
   function finirTrait() {
-    if (!point) return;
-    point = null;
-    if (longueur < 60) return;
+    if (!cadre.signee()) return;
     messageRapport(""); // un ancien message « il manque une signature » serait faux
-    const heure = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    rapport.signatures[qui] = { image: toile.toDataURL("image/png"), date: dateFrancaise(dateDuJour()) + " à " + heure };
+    rapport.signatures[qui] = { image: cadre.image(), date: maintenant() };
     afficherEtat();
     rapportChange();
   }
-  toile.addEventListener("pointerup", finirTrait);
-  toile.addEventListener("pointercancel", finirTrait);
 
   effacer.addEventListener("click", function () {
     if (!confirm("Effacer cette signature ?")) return;
     rapport.signatures[qui] = null;
-    vider();
+    cadre.vider();
     ouverte = true;
     afficherEtat();
     rapportChange();
@@ -313,12 +273,11 @@ function preparerSignature(bloc) {
     afficher() {
       const signature = rapport.signatures[qui];
       const cible = rapport;
-      point = null;
-      vider();
+      cadre.vider();
       ouverte = !signature;
       if (signature) {
         const image = new Image();
-        image.onload = () => { if (rapport === cible && !ouverte) dessin.drawImage(image, 0, 0); };
+        image.onload = () => { if (rapport === cible && !ouverte) cadre.dessin.drawImage(image, 0, 0); };
         image.src = signature.image;
       }
       afficherEtat();

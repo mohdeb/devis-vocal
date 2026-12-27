@@ -727,72 +727,125 @@ function infosEntreprise() {
     .filter(Boolean).join("\n");
 }
 
-// Recopie le formulaire dans le devis imprimable
-function remplirPdf() {
-  const ecrire = (id, texte) => { document.getElementById(id).textContent = texte; };
-  const [a, m, j] = texteDe("date").split("-");
+// Tout ce qui est écrit sur le devis du formulaire. On le garde avec le devis, pour pouvoir le faire signer
+function lireContenu() {
   const assurance = texteDe("ent-assurance");
+  return {
+    numero: texteDe("numero"),
+    date: texteDe("date"),
+    validite: Number(texteDe("validite")),
+    entreprise: texteDe("ent-nom"),
+    infos: infosEntreprise(),
+    client: texteDe("client"),
+    adresse: texteDe("client-adresse"),
+    chantier: texteDe("chantier") || texteDe("client-adresse"),
+    mentions: [assurance && "Assurance décennale : " + assurance, texteDe("ent-mentions")].filter(Boolean).join("\n"),
+    lignes: lireLignes()
+  };
+}
 
-  ecrire("pdf-ent-nom", texteDe("ent-nom"));
-  ecrire("pdf-ent-infos", infosEntreprise());
-  ecrire("pdf-titre", "Devis n° " + texteDe("numero"));
-  ecrire("pdf-dates", "Date : " + j + "/" + m + "/" + a + "\nValable " + texteDe("validite") + " jours");
-  ecrire("pdf-client", texteDe("client") + "\n" + texteDe("client-adresse"));
-  ecrire("pdf-chantier", texteDe("chantier") || texteDe("client-adresse"));
-  ecrire("pdf-mentions", [assurance && "Assurance décennale : " + assurance, texteDe("ent-mentions")]
-    .filter(Boolean).join("\n"));
+// Les totaux, avec une TVA pour chaque taux utilisé
+function totauxDe(liste) {
+  const totaux = { ht: 0, tva: 0, ttc: 0, parTaux: new Map() };
+  for (const ligne of liste) {
+    totaux.ht = arrondir(totaux.ht + ligne.ht);
+    totaux.tva = arrondir(totaux.tva + ligne.tva);
+    totaux.parTaux.set(ligne.taux, arrondir((totaux.parTaux.get(ligne.taux) || 0) + ligne.tva));
+  }
+  totaux.ttc = arrondir(totaux.ht + totaux.tva);
+  return totaux;
+}
+
+// Le titre de la page sert de nom au fichier PDF
+function titrePdf(debut, contenu) {
+  return (debut + " " + contenu.numero + " - " + contenu.client).replace(/[\\/:*?"<>|]/g, "-");
+}
+
+// Recopie un devis dans le document imprimable, avec sa signature s'il en a une
+function remplirPdf(contenu, signature) {
+  const ecrire = (id, texte) => { document.getElementById(id).textContent = texte; };
+  ecrire("pdf-ent-nom", contenu.entreprise);
+  ecrire("pdf-ent-infos", contenu.infos);
+  ecrire("pdf-titre", "Devis n° " + contenu.numero);
+  ecrire("pdf-dates", "Date : " + dateFrancaise(contenu.date) + "\nValable " + contenu.validite + " jours");
+  ecrire("pdf-client", contenu.client + "\n" + contenu.adresse);
+  ecrire("pdf-chantier", contenu.chantier);
+  ecrire("pdf-mentions", contenu.mentions);
+  ecrire("pdf-signature", signature ? "Bon pour accord. Signé le " + signature.date + " par " + signature.nom + "."
+    : "Date et signature du client, précédées de la mention « Bon pour accord » :");
+  const image = document.getElementById("pdf-signature-image");
+  image.hidden = !signature;
+  if (signature && image.src !== signature.image) image.src = signature.image;
 
   const tableau = document.getElementById("pdf-lignes");
   const totaux = document.getElementById("pdf-totaux");
   tableau.textContent = "";
   totaux.textContent = "";
 
-  let totalHt = 0;
-  let totalTva = 0;
-  const tvaParTaux = new Map(); // une rangée de TVA pour chaque taux utilisé
-  for (const ligne of lireLignes()) {
-    const taux = ligne.taux.toLocaleString("fr-FR") + " %";
-    ajouterRangee(tableau, [ligne.description, ligne.quantite.toLocaleString("fr-FR"), enEuros(ligne.prix), taux, enEuros(ligne.ht)]);
-    totalHt = arrondir(totalHt + ligne.ht);
-    totalTva = arrondir(totalTva + ligne.tva);
-    tvaParTaux.set(taux, arrondir((tvaParTaux.get(taux) || 0) + ligne.tva));
+  const pourcentage = (taux) => taux.toLocaleString("fr-FR") + " %";
+  for (const ligne of contenu.lignes) {
+    ajouterRangee(tableau, [ligne.description, ligne.quantite.toLocaleString("fr-FR"), enEuros(ligne.prix), pourcentage(ligne.taux), enEuros(ligne.ht)]);
   }
-  ajouterRangee(totaux, ["Total HT", enEuros(totalHt)]);
-  for (const [taux, montant] of tvaParTaux) ajouterRangee(totaux, ["TVA " + taux, enEuros(montant)]);
-  ajouterRangee(totaux, ["Total TTC", enEuros(arrondir(totalHt + totalTva))]).className = "ttc";
+  const { ht, ttc, parTaux } = totauxDe(contenu.lignes);
+  ajouterRangee(totaux, ["Total HT", enEuros(ht)]);
+  for (const [taux, montant] of parTaux) ajouterRangee(totaux, ["TVA " + pourcentage(taux), enEuros(montant)]);
+  ajouterRangee(totaux, ["Total TTC", enEuros(ttc)]).className = "ttc";
 }
 
 // Remplit aussi le document si on imprime avec le menu du navigateur ou Ctrl+P
 window.addEventListener("beforeprint", function () {
   if (document.body.dataset.ecran === "rapport") remplirRapportPdf();
-  else remplirPdf();
+  else if (document.body.dataset.ecran === "signature" && devisASigner) remplirPdf(devisASigner.contenu, devisASigner.signature);
+  else remplirPdf(lireContenu());
 });
 
-document.getElementById("creer-pdf").addEventListener("click", function () {
+// Vérifie le devis du formulaire et l'ajoute à « Mes devis ».
+// Renvoie null s'il est refusé, sinon dit si le navigateur a pu l'enregistrer
+function garderDevis() {
   const message = document.getElementById("message-pdf");
   const manque = verifier();
   message.classList.remove("bon");
   if (manque.length) {
     message.textContent = "Il manque : " + manque.join(", ") + ".";
     message.scrollIntoView({ block: "center" });
-    return;
+    return null;
   }
   // Un même numéro ne doit pas servir pour deux clients
   const existant = lireDevis().find((d) => d.numero === texteDe("numero"));
   if (existant && existant.client !== texteDe("client")) {
     message.textContent = "Le numéro " + existant.numero + " est déjà pris par le devis de " + existant.client + ". Changez le numéro.";
     message.scrollIntoView({ block: "center" });
-    return;
+    return null;
+  }
+  if (existant && existant.signature) {
+    message.textContent = "Le devis n° " + existant.numero + " est signé : il ne peut plus être modifié. Son PDF est dans « Mes devis ». Pour un autre devis, changez le numéro.";
+    message.scrollIntoView({ block: "center" });
+    return null;
   }
   const enregistre = enregistrerDevis();
+  // Refaire le PDF d'un ancien devis ne doit pas faire reculer la numérotation
+  if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
+  return enregistre;
+}
+
+document.getElementById("faire-signer").addEventListener("click", function () {
+  const enregistre = garderDevis();
+  if (enregistre === null) return;
+  const message = document.getElementById("message-pdf");
+  message.textContent = enregistre ? "" : "Le navigateur n'a pas pu enregistrer ce devis : il ne peut pas être signé ici.";
+  if (enregistre) location.hash = "#signature=" + encodeURIComponent(texteDe("numero"));
+});
+
+document.getElementById("creer-pdf").addEventListener("click", function () {
+  const enregistre = garderDevis();
+  if (enregistre === null) return;
+  const message = document.getElementById("message-pdf");
   message.classList.toggle("bon", enregistre);
   message.textContent = "Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ». "
     + (enregistre ? "Le devis est ajouté à « Mes devis »." : "Attention : le navigateur n'a pas pu l'ajouter à « Mes devis ».");
-  // Refaire le PDF d'un ancien devis ne doit pas faire reculer la numérotation
-  if (texteDe("numero") > (lireMemoire("dernier-numero") || "")) ecrireMemoire("dernier-numero", texteDe("numero"));
-  // Le titre de la page sert de nom au fichier PDF
-  document.title = ("Devis " + texteDe("numero") + " - " + texteDe("client")).replace(/[\\/:*?"<>|]/g, "-");
-  remplirPdf();
+  const contenu = lireContenu();
+  document.title = titrePdf("Devis", contenu);
+  remplirPdf(contenu);
   window.print();
 });
 
@@ -832,7 +885,8 @@ function enregistrerDevis() {
     telephone: texteDe("client-telephone"),
     lieu: texteDe("chantier") || texteDe("client-adresse"),
     travaux: travaux.map((ligne) => ligne.description).join(", "),
-    ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0))
+    ttc: arrondir(travaux.reduce((somme, ligne) => somme + ligne.ht + ligne.tva, 0)),
+    contenu: lireContenu()
   };
   const texte = JSON.stringify([...liste.filter((d) => d !== ancien), devis]);
   ecrireMemoire("devis", texte);
@@ -848,6 +902,8 @@ function signalerDevisEnCours() {
   if (ttc && !enregistre) {
     texte = "Le devis en cours (n° " + texteDe("numero") + ", " + enEuros(ttc)
       + " TTC) n'est pas encore dans cette liste. Créez son PDF pour l'ajouter.";
+  } else if (ttc && enregistre.signature) {
+    texte = "Le devis n° " + enregistre.numero + " est signé. Pour en faire un autre, touchez « Effacer et recommencer » dans l'écran Devis.";
   } else if (ttc && enregistre.ttc !== ttc) {
     texte = "Le devis n° " + enregistre.numero + " a changé : " + enEuros(ttc) + " TTC au lieu de "
       + enEuros(enregistre.ttc) + ". Refaites le PDF pour mettre à jour la relance.";
@@ -909,7 +965,8 @@ function creerCarte(devis) {
   trouver("devis-titre").textContent = devis.client;
   trouver("devis-montant").textContent = enEuros(devis.ttc);
   trouver("devis-infos").textContent = "Devis n° " + devis.numero + " du " + dateFrancaise(devis.date) + ", montant TTC"
-    + (devis.relances.length ? ". Relancé le " + devis.relances.map(dateFrancaise).join(", ") : "");
+    + (devis.relances.length ? ". Relancé le " + devis.relances.map(dateFrancaise).join(", ") : "")
+    + (devis.signature ? ". Signé le " + devis.signature.date : "");
   // Les devis créés avant cet ajout n'ont pas de résumé des travaux
   trouver("devis-travaux").textContent = devis.travaux ? "Travaux : " + devis.travaux : "";
   trouver("devis-alerte").textContent = [aRelancer(devis) && "À relancer",
@@ -932,6 +989,12 @@ function creerCarte(devis) {
     modifierDevis(devis.numero, (d) => { d.relances.push(dateDuJour()); });
   });
 
+  // Les devis créés avant la signature n'ont pas gardé leur contenu : on ne peut pas les faire signer
+  const lienSignature = trouver("devis-signature");
+  lienSignature.hidden = !devis.contenu || (devis.etat === "refuse" && !devis.signature);
+  lienSignature.href = "#signature=" + encodeURIComponent(devis.numero);
+  lienSignature.textContent = devis.signature ? "Ouvrir le devis signé" : "Faire signer le devis";
+
   // Le rapport se fait quand le devis est accepté
   const lienRapport = trouver("devis-rapport");
   lienRapport.hidden = devis.etat !== "accepte";
@@ -939,7 +1002,7 @@ function creerCarte(devis) {
   lienRapport.textContent = devis.rapport ? "Ouvrir le rapport de chantier" : "Faire le rapport de fin de chantier";
 
   trouver("devis-supprimer").addEventListener("click", function () {
-    if (!confirm("Supprimer le devis " + devis.numero + (devis.rapport ? " et son rapport" : "") + " de la liste ? C'est définitif.")) return;
+    if (!confirm("Supprimer le devis " + devis.numero + (devis.signature ? " signé" : "") + (devis.rapport ? " et son rapport" : "") + " de la liste ? C'est définitif.")) return;
     if (devis.rapport) supprimerRapport(devis.numero).catch(() => { /* rien à supprimer */ });
     ecrireMemoire("devis", JSON.stringify(lireDevis().filter((d) => d.numero !== devis.numero)));
     afficherDevis();
@@ -1051,10 +1114,15 @@ function lireSauvegarde(texte) {
     const estTexte = (valeur) => typeof valeur === "string";
     const estImage = (valeur) => estTexte(valeur) && /^data:image\/(jpeg|png);base64,/.test(valeur);
     const estDate = (valeur) => estTexte(valeur) && /^\d{4}-\d{2}-\d{2}$/.test(valeur);
+    const estContenu = (c) => [c.numero, c.entreprise, c.infos, c.client, c.adresse, c.chantier, c.mentions].every(estTexte)
+      && estDate(c.date) && Number.isFinite(c.validite)
+      && c.lignes.every((l) => estTexte(l.description) && [l.quantite, l.prix, l.taux, l.ht, l.tva].every(Number.isFinite));
+    const estSignature = (s) => estImage(s.image) && estTexte(s.date) && estTexte(s.nom);
     const valable = application === "devis-vocal" && estDate(date)
       && Object.values(donnees).every(estTexte)
       && devis.every((d) => estTexte(d.numero) && estTexte(d.client) && estDate(d.date) && Number.isFinite(d.ttc)
-        && ["attente", "accepte", "refuse"].includes(d.etat) && d.relances.every(estDate))
+        && ["attente", "accepte", "refuse"].includes(d.etat) && d.relances.every(estDate)
+        && (!d.contenu || estContenu(d.contenu)) && (!d.signature || (d.contenu && estSignature(d.signature))))
       && catalogue.every((t) => estTexte(t.nom) && (t.unite === "" || UNITES.includes(t.unite))
         && Number.isFinite(t.prix) && Number.isFinite(t.taux))
       && rapports.every((r) => [r.numero, r.client, r.date, r.lieu, r.travaux, r.remarques, r.nomArtisan, r.nomClient].every(estTexte)
@@ -1125,8 +1193,8 @@ fichierSauvegarde.addEventListener("change", async function () {
 // Le menu change la fin de l'adresse (#devis, #suivi, #catalogue, #entreprise) : on affiche l'écran demandé
 function afficherEcran() {
   const demande = location.hash.slice(1).split("=")[0];
-  const ecran = ["devis", "suivi", "catalogue", "entreprise", "rapport"].includes(demande) ? demande : "devis";
-  const menu = ecran === "rapport" ? "suivi" : ecran; // le rapport fait partie de « Mes devis »
+  const ecran = ["devis", "suivi", "catalogue", "entreprise", "rapport", "signature"].includes(demande) ? demande : "devis";
+  const menu = ["rapport", "signature"].includes(ecran) ? "suivi" : ecran; // ils font partie de « Mes devis »
   document.body.dataset.ecran = ecran; // choisit aussi le document à imprimer
   if (session) arreterConversation();
   for (const vue of document.querySelectorAll(".vue")) vue.hidden = vue.id !== "vue-" + ecran;
@@ -1137,6 +1205,7 @@ function afficherEcran() {
   scrollTo(0, 0);
   enregistrerRapport();
   if (ecran === "rapport") ouvrirRapport(numeroDuRapport());
+  if (ecran === "signature") ouvrirSignature(numeroDemande("signature"));
 }
 window.addEventListener("hashchange", afficherEcran);
 afficherEcran();

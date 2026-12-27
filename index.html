@@ -17,6 +17,7 @@
     <symbol id="i-devis" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
     <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
     <symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
+    <symbol id="i-materiel" viewBox="0 0 24 24"><path d="M4 4h13v5H4zM17 6h3v6h-8v3M10.5 15h3v6h-3z"/></symbol>
     <symbol id="i-prix" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-7 7zM7.5 8.5h.01"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-7h6v7"/></symbol>
     <symbol id="i-micro" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
@@ -31,6 +32,7 @@
     <nav class="menu" aria-label="Menu principal">
       <a href="#devis"><svg><use href="#i-devis"/></svg>Devis</a>
       <a href="#suivi"><svg><use href="#i-liste"/></svg>Mes devis<span id="nombre-relances" class="pastille" hidden></span></a>
+      <a href="#materiel"><svg><use href="#i-materiel"/></svg>Matériel</a>
       <a href="#catalogue"><svg><use href="#i-prix"/></svg>Prix</a>
       <a href="#entreprise"><svg><use href="#i-reglages"/></svg>Entreprise</a>
     </nav>
@@ -219,6 +221,79 @@
     <p id="message-rapport" class="avis" role="status"></p>
     <button type="button" id="creer-rapport" class="principal">Créer le PDF du rapport</button>
     <p class="aide">Le rapport s'enregistre tout seul sur cet appareil.</p>
+  </main>
+
+  <!-- ÉCRAN DU MATÉRIEL : quoi acheter pour un chantier de peinture -->
+  <main id="vue-materiel" class="vue" hidden>
+    <div class="entete"><h1>Matériel de peinture</h1></div>
+    <p class="aide">Pour peindre des murs et des plafonds intérieurs. Indiquez les surfaces et la qualité voulue : la liste se calcule toute seule.</p>
+    <form id="formulaire-materiel" class="carte" novalidate>
+      <h2>Le chantier</h2>
+      <button type="button" id="mat-reprendre">Reprendre les surfaces du devis en cours</button>
+      <p id="mat-message-devis" class="avis" role="status"></p>
+      <details id="mat-piece">
+        <summary>Calculer depuis une pièce</summary>
+        <div class="trois">
+          <label>Longueur <small>m</small><input type="number" id="mat-longueur" min="0" step="any" inputmode="decimal"></label>
+          <label>Largeur <small>m</small><input type="number" id="mat-largeur" min="0" step="any" inputmode="decimal"></label>
+          <label>Hauteur <small>m</small><input type="number" id="mat-hauteur" min="0" step="any" inputmode="decimal" value="2.5"></label>
+        </div>
+        <div class="trois">
+          <label>Portes<input type="number" id="mat-portes" min="0" inputmode="numeric" value="1"></label>
+          <label>Fenêtres<input type="number" id="mat-fenetres" min="0" inputmode="numeric" value="1"></label>
+        </div>
+      </details>
+      <div class="trois">
+        <label>Murs <small>m²</small><input type="number" id="mat-murs" min="0" step="any" inputmode="decimal"></label>
+        <label>Plafond <small>m²</small><input type="number" id="mat-plafond" min="0" step="any" inputmode="decimal"></label>
+      </div>
+      <label>État des murs et du plafond
+        <select id="mat-etat">
+          <option value="bon">Bon état : déjà peints</option>
+          <option value="abime">Abîmés : trous, fissures</option>
+          <option value="neuf">Neufs : plaques de plâtre</option>
+        </select>
+      </label>
+      <label>Qualité voulue par le client
+        <select id="mat-qualite">
+          <option value="economique">Économique</option>
+          <option value="standard" selected>Standard</option>
+          <option value="superieure">Supérieure</option>
+        </select>
+      </label>
+      <p id="mat-aide-qualite" class="aide"></p>
+      <label class="case"><input type="checkbox" id="mat-couleur">Gros changement de couleur, par exemple du foncé au clair</label>
+      <div class="trois">
+        <label>Couches<input type="number" id="mat-couches" min="1" step="1" inputmode="numeric" value="2"></label>
+        <label>Rendement <small>m²/L</small><input type="number" id="mat-rendement" min="1" step="any" inputmode="decimal" value="10"></label>
+      </div>
+      <p class="aide">Le rendement est la surface peinte avec un litre, pour une couche. Il est écrit sur le pot : corrigez-le si besoin.</p>
+    </form>
+    <p id="mat-manque" class="avis" role="status"></p>
+    <section id="mat-resultat" class="carte" hidden>
+      <h2>Liste à acheter</h2>
+      <p class="aide">Cochez ce que vous avez déjà. Les quantités sont des estimations, avec 10 % de marge pour la peinture : vérifiez-les avant d'acheter.</p>
+      <div id="mat-liste"></div>
+      <button type="button" id="mat-envoyer" class="principal">Envoyer la liste</button>
+      <p id="message-materiel" class="avis" role="status"></p>
+      <p class="aide">Logement construit avant 1949 : l'ancienne peinture peut contenir du plomb. Faites vérifier avant de poncer.</p>
+    </section>
+    <section class="carte">
+      <h2>Trouver un magasin</h2>
+      <label>Type de magasin
+        <select id="mat-magasin">
+          <option>magasin de peinture</option>
+          <option>magasin de bricolage</option>
+          <option>fournisseur peinture professionnel</option>
+        </select>
+      </label>
+      <label>Ville <small>vide : autour de vous</small><input type="text" id="mat-ville" autocomplete="off"></label>
+      <div class="choix-photos">
+        <a id="mat-maps" class="bouton" href="#" target="_blank" rel="noopener">Google Maps</a>
+        <a id="mat-waze" class="bouton" href="#" target="_blank" rel="noopener">Waze</a>
+      </div>
+      <p class="aide">Appelez avant de partir : l'application ne connaît ni les prix ni les stocks des magasins.</p>
+    </section>
   </main>
 
   <!-- ÉCRAN 3 : le catalogue de prix -->
@@ -414,6 +489,7 @@
 
   <script src="signature.js"></script>
   <script src="rapport.js"></script>
+  <script src="materiel.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1190,10 +1190,10 @@ fichierSauvegarde.addEventListener("change", async function () {
 
 // ---------- ÉCRANS ----------
 
-// Le menu change la fin de l'adresse (#devis, #suivi, #catalogue, #entreprise) : on affiche l'écran demandé
+// Le menu change la fin de l'adresse (#devis, #suivi, #materiel, #catalogue, #entreprise) : on affiche l'écran demandé
 function afficherEcran() {
   const demande = location.hash.slice(1).split("=")[0];
-  const ecran = ["devis", "suivi", "catalogue", "entreprise", "rapport", "signature"].includes(demande) ? demande : "devis";
+  const ecran = ["devis", "suivi", "catalogue", "entreprise", "materiel", "rapport", "signature"].includes(demande) ? demande : "devis";
   const menu = ["rapport", "signature"].includes(ecran) ? "suivi" : ecran; // ils font partie de « Mes devis »
   document.body.dataset.ecran = ecran; // choisit aussi le document à imprimer
   if (session) arreterConversation();
@@ -1239,3 +1239,4 @@ document.getElementById("installation-iphone").hidden =
 ajouterLigne();
 afficherCatalogue();
 afficherDevis();
+demarrerMateriel();

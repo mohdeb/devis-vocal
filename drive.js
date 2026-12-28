@@ -4,7 +4,7 @@
 // Ce fichier est lu avant app.js, et utilise ses petites fonctions (lireMemoire, creerSauvegarde…)
 
 // L'identifiant du projet Google Cloud. Il n'est pas secret. Tant qu'il est vide, la connexion Google reste cachée
-const ID_GOOGLE = "";
+const ID_GOOGLE = "1063160876775-c3mvgpm9cfiffo946bj993rc1l2busjt.apps.googleusercontent.com";
 const ACCES_DRIVE = "https://www.googleapis.com/auth/drive.file"; // seulement les fichiers créés par l'application
 const FICHIER_DRIVE = "devis-vocal-sauvegarde.json";
 const ATTENTE_DRIVE = 15000; // on attend la fin des changements avant une sauvegarde automatique
